@@ -3,8 +3,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from mergework.cli import parser, run
-from mergework.files import Error, canonical, parse
-from mergework import textcache, cache
+from mergework.files import Error, canonical, parse, digest
+from mergework import textcache, cache, audit, receipt
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from mergework.vocab import Vocab
 
 
@@ -31,6 +32,22 @@ class Policy(unittest.TestCase):
         self.assertTrue(proof["diffs"][0]["normalization_changed"])
         self.assertIsNone(proof["diffs"][0]["paths"])
         self.assertFalse(proof["diffs"][1]["normalization_changed"])
+
+    def test_text_audit(self):
+        old = Vocab("bpe", policy="nfc")
+        new = old.append(195, 169)
+        key = Ed25519PrivateKey.generate()
+        source = textcache.pack(old, ["e\u0301".encode(), b"y"])
+        target, proof = cache.migrate(old, new, source)
+        signed = parse(receipt.sign(proof, key.private_bytes_raw()))
+        bundle = dict(version=1, cache=parse(target), receipt=proof, signed=signed)
+        public = key.public_key().public_bytes_raw()
+        self.assertEqual(audit.check_bundle(old, new, source, bundle, public), 2)
+        bundle["cache"]["rows"][0]["clusters"][0][1] = 2
+        proof["target"] = digest(canonical(bundle["cache"]))
+        bundle["signed"] = parse(receipt.sign(proof, key.private_bytes_raw()))
+        with self.assertRaisesRegex(Error, "witness"):
+            audit.check_bundle(old, new, source, bundle, public)
 
     def test_training(self):
         with TemporaryDirectory() as root:

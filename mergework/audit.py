@@ -77,16 +77,60 @@ def check_diff(old, new, raw, claimed, compatible):
     return a, b
 
 
+def text_replay(vocab, raw):
+    from unicodedata import normalize
+    import regex
+    from .files import MAX_INPUT, bounded
+    text = raw.decode()
+    normalized = normalize("NFC", text) if vocab.policy == "nfc" else text
+    data = normalized.encode()
+    bounded(len(data), 0, MAX_INPUT)
+    raw_cuts = [0]
+    norm_cuts = [0]
+    for match in regex.finditer(r"\X", text):
+        cluster = match.group()
+        form = normalize("NFC", cluster) if vocab.policy == "nfc" else cluster
+        raw_cuts.append(raw_cuts[-1] + len(cluster.encode()))
+        norm_cuts.append(norm_cuts[-1] + len(form.encode()))
+    require(norm_cuts[-1] == len(data), "cluster projection failed")
+    clusters = [[a, b, c, d] for a, b, c, d in
+                zip(raw_cuts, raw_cuts[1:], norm_cuts, norm_cuts[1:])]
+    ids = replay(vocab, data)
+    cuts = offsets(vocab, ids)
+    require(b"".join(vocab.pieces[i] for i in ids) == data, "text decode failed")
+    return dict(bytes=raw.hex(), normalized=data.hex(), ids=ids, clusters=clusters,
+                offsets=[list(pair) for pair in zip(cuts, cuts[1:])])
+
+
+def check_text(old, new, raw, before, after, diff, compatible):
+    a, b = text_replay(old, raw), text_replay(new, raw)
+    require(canonical(before) == canonical(a) and canonical(after) == canonical(b),
+            "incorrect normalized witness")
+    changed = a["normalized"] != b["normalized"]
+    require(diff.get("raw_equal") is True and diff.get("normalization_changed") is changed,
+            "incorrect normalization claim")
+    if changed:
+        expected = dict(old=a["ids"], new=b["ids"], byte_equal=False, reusable=False,
+                        removed=None, added=None, paths=None, raw_equal=True, normalization_changed=True)
+        require(canonical(expected) == canonical(diff), "false normalized comparison")
+    else:
+        core = {k: v for k, v in diff.items() if k not in ("raw_equal", "normalization_changed")}
+        check_diff(old, new, unhex(a["normalized"]), core, compatible)
+    return a["ids"], b["ids"]
+
+
 def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     names = "version cache signed receipt" + (" model" if checkpoint is not None else "")
     fields(bundle, names)
     require(type(bundle["version"]) is int and bundle["version"] == 1, "bad bundle version")
     proof = verify(canonical(bundle["signed"]), trusted)
     require(canonical(proof) == canonical(bundle["receipt"]), "signed content differs")
+    is_text = type(proof) is dict and proof.get("profile") == "text"
     fields(proof, "version old new source target mode append_only ranges diffs" +
+           (" profile" if is_text else "") +
            (" model" if checkpoint is not None else ""))
     target = canonical(bundle["cache"])
-    require(type(proof["version"]) is int and proof["version"] == 1 and proof["old"] == old.fingerprint and
+    require(type(proof["version"]) is int and proof["version"] == (2 if is_text else 1) and proof["old"] == old.fingerprint and
             proof["new"] == new.fingerprint and proof["source"] == digest(source) and
             proof["target"] == digest(target), "wrong receipt identities")
     n = len(old.pieces)
@@ -98,7 +142,7 @@ def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     first, second = parse(source), bundle["cache"]
     for data, vocab in ((first, old), (second, new)):
         fields(data, "version profile vocab rows")
-        require(type(data["version"]) is int and data["version"] == 1 and data["profile"] == "bytes" and
+        require(type(data["version"]) is int and data["version"] == 1 and data["profile"] == ("text" if is_text else "bytes") and
                 data["vocab"] == vocab.fingerprint and type(data["rows"]) is list, "bad cache header")
     rows = first["rows"]
     require(type(proof["diffs"]) is list and type(proof["ranges"]) is list, "invalid receipt lists")
@@ -106,12 +150,16 @@ def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     actions = []
     size = 0
     for row, after, diff in zip(rows, second["rows"], proof["diffs"]):
-        raw = unhex(fields(row, "ids bytes")["bytes"])
+        raw = unhex(fields(row, "ids bytes normalized clusters offsets" if is_text else "ids bytes")["bytes"])
         size += len(raw)
         require(len(raw) <= 262144 and size <= 524288, "overlong segment")
-        a, b = check_diff(old, new, raw, diff, compatible)
-        require(canonical(row["ids"]) == canonical(a) and
-                canonical(after) == canonical(dict(ids=b, bytes=raw.hex())), "invalid cache")
+        if is_text:
+            require(type(diff) is dict, "invalid text proof")
+            a, b = check_text(old, new, raw, row, after, diff, compatible)
+        else:
+            a, b = check_diff(old, new, raw, diff, compatible)
+            require(canonical(row["ids"]) == canonical(a) and
+                    canonical(after) == canonical(dict(ids=b, bytes=raw.hex())), "invalid cache")
         action = "reuse" if compatible and a == b and mode != "reencode" else "reencode"
         require(mode != "reuse" or action == "reuse", "false reuse")
         actions.append(action)
