@@ -1,0 +1,57 @@
+name: Replay published evidence
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      VECLIB_MAXIMUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONHASHSEED: '0'
+      UV_NO_CACHE: '1'
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14.2'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: '0.12.17'
+          enable-cache: false
+      - name: Check release and download files from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
+          test "$(git rev-parse HEAD)" = "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)"
+          mkdir -p .local/replay
+          gh release download "$TAG" --dir .local/replay
+          cd .local/replay
+          shasum -a 256 -c SHA256SUMS
+          python -m tarfile -e evidence.tar.gz .
+      - run: make bootstrap
+      - run: make test
+      - name: Verify published evidence from the tagged source
+        run: |
+          .venv/bin/python -m tools.verify .local/replay/evidence
+          .venv/bin/python - <<'PY'
+          from tools.release import smoke
+          from pathlib import Path
+          root = Path(".local/replay").resolve()
+          smoke(root, next(root.glob("*.whl")), root/"mergework.pyz")
+          print("Downloaded wheel and zipapp passed")
+          PY
