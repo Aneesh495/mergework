@@ -91,6 +91,11 @@ def migrate(args):
 
 def run(args):
     action = args.action
+    if action == "train-shards":
+        from .disktrain import Options, train
+        options = Options(args.size, args.workers, args.seconds, args.work)
+        return train(args.manifest, args.output, options, base=load(args.base) if args.base else None,
+                     state=args.state, stop=args.stop, resume=args.resume)
     if action in ("freeze-shards", "check-shards"):
         from . import shards
         if action == "check-shards":
@@ -176,6 +181,17 @@ def run(args):
 def parser():
     cli = argparse.ArgumentParser(prog="mergework", allow_abbrev=False)
     sub = cli.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("train-shards")
+    p.add_argument("manifest")
+    p.add_argument("output")
+    p.add_argument("--size", type=int, required=True)
+    p.add_argument("--workers", type=int, default=1)
+    p.add_argument("--seconds", type=int, default=180)
+    p.add_argument("--work", type=int, default=256 * 1024 * 1024)
+    p.add_argument("--base")
+    p.add_argument("--state")
+    p.add_argument("--stop", type=int)
+    p.add_argument("--resume", action="store_true")
     p = sub.add_parser("freeze-shards")
     p.add_argument("manifest")
     p.add_argument("shards", nargs="+", metavar="LANGUAGE:WEIGHT:PATH")
