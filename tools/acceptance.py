@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from mergework.files import canonical, require
 from mergework.vocab import Vocab
-from . import browser, plan, probes, normalization
+from . import browser, plan, probes, normalization, study
 
 
 def cli(*args, reject=False):
@@ -159,6 +159,7 @@ def run(out):
         guard.check(128*1024*1024)
         report["experiment"] = experiment(staging, scratch, train, test)
         report["text"] = normalization.capture(cli, staging, scratch)
+        report["seeds"] = [study.fit(cli, staging, seed) for seed in study.SEEDS]
         restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
         report["restart"] = dict(path=restart["ids"], decoded=cli("decode", staging/"new.mw", *restart["ids"]))
         require(report["restart"]["decoded"]["hex"] == report["experiment"]["witness"], "restart decode")
