@@ -5,7 +5,7 @@ import resource
 import sys
 from time import perf_counter_ns
 
-from mergework import interop
+from mergework import interop, reference as optimizer
 from mergework.encode import Stream, decode, encode, reference
 from mergework.files import Error, canonical, digest, require
 from mergework.text import TextDecoder, inspect
@@ -15,6 +15,23 @@ from .plan import ADVERSARIAL, SEED
 
 def peak():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+
+
+def optimizer_oracles():
+    from itertools import product
+    from mergework.corpus import collect
+    from mergework.train import bpe
+    from mergework.unigram import unigram
+    seen = []
+    for width in range(1, 6):
+        for values in product(b"ab", repeat=width):
+            raw = bytes(values)
+            corpus = collect([(2, [raw]), (1, [raw[::-1], b"ba"])])
+            ranks = optimizer.rank_fit(corpus, 265)
+            mass = optimizer.unigram_fit(corpus, 265)
+            require(bpe(corpus, 265) == ranks and unigram(corpus, 265) == mass, "optimizer mismatch")
+            seen.append([raw.hex(), ranks.fingerprint, mass.fingerprint])
+    return dict(cases=len(seen), digest=digest(canonical(seen)))
 
 
 def fuzz(old, new, unigram):

@@ -201,7 +201,7 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts restart transfer")
+           "training fuzz metrics limits experiment browser artifacts restart transfer oracles")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
@@ -222,6 +222,7 @@ def verify(path):
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
     require(report["restart"] == dict(path=report["experiment"]["diff"]["new"],
                                       decoded=dict(hex=report["experiment"]["witness"])), "restart")
+    require(report["oracles"] == probes.optimizer_oracles(), "optimizer corpus mismatch")
     require(report["fuzz"] == probes.fuzz(*vocabs.values()), "fuzz counters")
     limits = report["limits"]
     require(limits["errors"] == {"short":"invalid", "trailing":"invalid", "checksum":"invalid",

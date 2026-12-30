@@ -129,6 +129,7 @@ def run(out):
         vocabs = {name: Vocab.unpack((staging/(name+".mw")).read_bytes())
                   for name in ("old", "new", "unigram")}
         report["fuzz"] = probes.fuzz(*vocabs.values())
+        report["oracles"] = probes.optimizer_oracles()
         report["metrics"] = {name: {lang: probes.metrics(v, rows) for lang, rows in
                                       (test | plan.SYNTHETIC).items()} for name, v in vocabs.items()}
         from mergework.drift import measure
