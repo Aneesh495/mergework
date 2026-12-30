@@ -62,8 +62,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -eu
-          [[ "$TAG" == "v0.1.0-preview.3" ]]
+          [[ "$TAG" == "v0.1.0-preview.4" ]]
           sha256sum -c SHA256SUMS
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Mergework 0.1.0 preview 3" --prerelease --draft --notes-file RELEASE.md \
+            --title "Mergework 0.1.0 preview 4" --prerelease --draft --notes-file RELEASE.md \
             *.whl mergework.pyz mw-native-linux-x86_64.tar.gz evidence.tar.gz requirements.lock SHA256SUMS RELEASE.md inspector.png

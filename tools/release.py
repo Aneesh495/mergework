@@ -77,6 +77,8 @@ def build():
     table = "\n".join(series)
     control = sum(row["source"]["tokens"] for row in report["budget_control"].values())
     transferred = sum(row["delta"] for row in report["transfer"].values())
+    disk = json.loads((data/"disk.json").read_bytes())
+    scaled = disk["scaled"]
     notes = f"""# Mergework 0.1.0 preview
 
 Source `{commit}` on {report["platform"]}. Python {report["python"]}, Chrome {report["browser"]}.
@@ -85,6 +87,8 @@ The Linux x86-64 native executable passed stream, decode and error handling chec
 It reads the same vocabulary files as the Python library and supports byte BPE, unigram, UTF-8 inspection and checked migration.
 The native evidence records every held-out path plus five binary and duplicate cases per profile. The verifier independently checks the paths, merge steps, offsets and stream results.
 The executable SHA-256 is `{json.loads((data/"native.json").read_bytes())["executable"]}`.
+
+The disk trainer reproduced the same vocabulary after a pause, a worker change and a shard split. It rejected a modified rank journal with a recomputed checksum. A separate repeated-input workload covered {scaled["records"]:,} records and {scaled["bytes"]:,} bytes, using {scaled["scratch_peak"]:,} bytes of scratch payload at peak. The evidence includes per-language repair and token counts.
 
 The eight CLDR annotation shards yielded 512 held-out records totaling 21,912 bytes.
 The new language mix and 64 appended BPE ranks changed the token count from {counts[0]:,} to {counts[1]:,}.

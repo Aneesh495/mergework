@@ -64,6 +64,25 @@ class DiskBpe(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(list(self.root.glob(".mw-spool-*")), [])
 
+    def test_interruption_after_a_rank(self):
+        original = spool.Segments.apply
+
+        def interrupted(rows, pair, rank):
+            if rank == 261:
+                raise KeyboardInterrupt
+            return original(rows, pair, rank)
+
+        with patch.object(spool.Segments, "apply", interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                disktrain.train(self.manifest, self.output, self.options, state=self.state)
+        self.assertEqual(len(parse(self.state.read_bytes())["payload"]["history"]), 1)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(list(self.root.glob(".mw-spool-*")))
+        result = disktrain.train(self.manifest, self.output, self.options, state=self.state, resume=True)
+        self.assertEqual(result["status"], "complete")
+        data = collect([(3, self.en), (2, self.ja)])
+        self.assertEqual(self.output.read_bytes(), bpe(data, 270).pack())
+
     def test_reject_budgets_and_moved_inputs(self):
         for options in [disktrain.Options(270, workers=5), disktrain.Options(270, work=1)]:
             with self.assertRaises(Error):

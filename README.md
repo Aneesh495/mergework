@@ -40,6 +40,10 @@ $mw migrate "$d/a" "$d/u" "$d/input" "$d/rebuilt" --mode reencode
 
 The bundle contains the target cache, the expanded checkpoint as hex and a receipt. Pass `--key` with a 32-byte Ed25519 private key to sign. Verify with `audit` using the trusted public key and original checkpoint. See the [operator walkthrough](docs/operations.md).
 
+## Train from larger shards
+
+[Freeze, train, resume and measure a weighted corpus](docs/shards.md) with `train-shards`. The trainer checks a bounded disk spool and verifies each rank of a resumed job.
+
 ## Inspect the change
 
 ```sh
