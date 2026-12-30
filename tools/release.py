@@ -85,7 +85,8 @@ Open gates include the flagship production source and commit thresholds, broader
 See the README for installation, scope and replay.
 """
     (out/"RELEASE.md").write_text(notes)
-    manifest = [f"{plan.sha(p.read_bytes())}  {p.name}\n" for p in sorted(out.iterdir()) if p.is_file()]
+    assets = [wheel, app, out/"evidence.tar.gz", out/"inspector.png", out/"requirements.lock", out/"RELEASE.md"]
+    manifest = [f"{plan.sha(p.read_bytes())}  {p.name}\n" for p in sorted(assets)]
     (out/"SHA256SUMS").write_text("".join(manifest))
 
 
