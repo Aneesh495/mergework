@@ -125,7 +125,8 @@ def run(args):
     if action == "batch":
         return batch(vocab, args.texts, args.width, truncate=args.truncate)
     if action == "cache":
-        data = cache.pack(vocab, lines(args.input))
+        from . import textcache
+        data = (textcache if args.text else cache).pack(vocab, lines(args.input))
         write(args.output, data)
         return dict(cache=digest(data))
     from . import model
@@ -197,6 +198,8 @@ def parser():
             p.add_argument("--seed", type=int)
         if action in ("encode", "decode"):
             p.add_argument("--specials", action="store_true")
+        if action == "cache":
+            p.add_argument("--text", action="store_true")
         if action == "decode":
             p.add_argument("ids", nargs="*", type=int)
         if action == "batch":

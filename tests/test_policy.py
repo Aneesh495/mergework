@@ -3,11 +3,24 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from mergework.cli import parser, run
-from mergework.files import Error
+from mergework.files import Error, canonical, parse
+from mergework import textcache
 from mergework.vocab import Vocab
 
 
 class Policy(unittest.TestCase):
+    def test_cache_witness(self):
+        v = Vocab("bpe", policy="nfc")
+        raw = "e\u0301".encode()
+        data = textcache.pack(v, [raw, b"", raw])
+        rows = textcache.unpack(v, data)
+        self.assertEqual(rows[0]["normalized"], "é".encode().hex())
+        self.assertEqual(rows[0]["clusters"], [[0, 3, 0, 2]])
+        obj = parse(data)
+        obj["rows"][0]["offsets"][0][1] = 2
+        with self.assertRaises(Error):
+            textcache.unpack(v, canonical(obj))
+
     def test_training(self):
         with TemporaryDirectory() as root:
             path = Path(root) / "data"
