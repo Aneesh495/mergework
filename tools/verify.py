@@ -13,7 +13,7 @@ from mergework.vocab import Vocab
 from mergework.corpus import collect
 from mergework.train import bpe
 from mergework.unigram import unigram
-from . import plan, probes, replay, normalization, study
+from . import plan, probes, replay, normalization, study, native_evidence
 
 
 def metrics(vocabs, report, heldout):
@@ -245,7 +245,7 @@ def verify(path):
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
-                "cold.model inspector.png stream.json pruned.json hf.json".split())
+                "cold.model inspector.png stream.json pruned.json hf.json native.json".split())
     names.update(normalization.FILES)
     names.update(study.FILES)
     names.update(name+".ids" for name in plan.ADVERSARIAL)
@@ -276,6 +276,7 @@ def verify(path):
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
     witness = report["experiment"]["witness"]
+    native_evidence.verify(files, vocabs, test, witness)
     expected = report["experiment"]["diff"]["new"]
     restart = report["restart"]
     require(restart["path"] == expected and restart["decoded"] == dict(hex=witness), "restart")

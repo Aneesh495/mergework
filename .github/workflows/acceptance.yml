@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      RUSTUP_TOOLCHAIN: '1.88.0'
       MERGEWORK_CHROME: /usr/bin/google-chrome
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -28,6 +29,8 @@ jobs:
           version: '0.12.17'
           enable-cache: false
       - run: make bootstrap
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: cargo test --manifest-path native/Cargo.toml --release --locked
       - run: make test
       - if: inputs.full
         run: make acceptance
