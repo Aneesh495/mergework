@@ -1,0 +1,93 @@
+"""Build an evidence-backed candidate in a clean, exact checkout."""
+from pathlib import Path
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipapp
+
+from . import plan
+from mergework.files import require
+
+
+def run(*args, cwd=None):
+    return subprocess.check_output(args, cwd=cwd, text=True, timeout=180).strip()
+
+
+def smoke(folder, wheel, app):
+    with tempfile.TemporaryDirectory() as scratch:
+        venv = Path(scratch)/"install"
+        python = venv/"bin/python"
+        run("uv", "--no-cache", "venv", "--python", sys.executable, venv)
+        run("uv", "--system-certs", "--no-cache", "pip", "sync", "--python", python,
+            "--require-hashes", folder/"requirements.lock")
+        run("uv", "--no-cache", "pip", "install", "--python", python, "--no-deps", wheel)
+        for name, command in (("wheel", [venv/"bin/mergework"]), ("zipapp", [python, app])):
+            root = Path(scratch)/name
+            result = json.loads(run(*command, "demo", root, cwd=scratch))
+            require(result["example"]["byte_equal"] and not result["example"]["reusable"], "demo failed")
+            ids = json.loads(run(*command, "encode", root/"new.mw", "--hex", "ff006162", cwd=scratch))
+            decoded = json.loads(run(*command, "decode", root/"new.mw", *map(str, ids["ids"]), cwd=scratch))
+            require(decoded["hex"] == "ff006162", "roundtrip failed")
+            invalid = subprocess.run([*command, "migrate", root/"old.mw", root/"new.mw",
+                                      root/"old.cache", root/"bad", "--mode", "reuse"],
+                                     capture_output=True, text=True, cwd=scratch, timeout=20)
+            require(invalid.returncode == 2 and json.loads(invalid.stderr)["error"] == "incompatible"
+                    and not (root/"bad").exists(), "stale reuse was accepted")
+
+
+def build():
+    commit = run("git", "rev-parse", "HEAD")
+    require(not run("git", "status", "--porcelain"), "clean checkout required")
+    require(os.environ.get("GITHUB_SHA", commit) == commit, "unexpected checkout")
+    data = Path(".local/evidence")
+    report = json.loads((data/"report.json").read_bytes())
+    require(report["commit"] == commit and report["source"] == plan.source_hash(), "stale evidence")
+    run(sys.executable, "-m", "tools.verify", data)
+    out = Path("dist").resolve()
+    out.mkdir()
+    run("uv", "--no-cache", "build", "--wheel", "--python", sys.executable, "--no-build-isolation", "--out-dir", out)
+    wheel, = out.glob("*.whl")
+    app = out/"mergework.pyz"
+    with tempfile.TemporaryDirectory() as temp:
+        shutil.copytree("mergework", Path(temp)/"mergework", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copyfile("LICENSE", Path(temp)/"LICENSE")
+        (Path(temp)/"__main__.py").write_text("from mergework.cli import main\nraise SystemExit(main())\n")
+        zipapp.create_archive(temp, app, interpreter="/usr/bin/env python3",
+                              compressed=True)
+    shutil.copyfile("requirements.lock", out/"requirements.lock")
+    smoke(out, wheel, app)
+    with tarfile.open(out/"evidence.tar.gz", "w:gz") as archive:
+        archive.add(data, arcname="evidence")
+        archive.add("corpus/LICENSE", arcname="UNICODE-LICENSE")
+    shutil.copyfile(data/"inspector.png", out/"inspector.png")
+    exp = report["experiment"]
+    scores = {r["tag"]:r["evaluation"]["bits_per_byte"] for r in exp["models"]}
+    counts = [r["evaluation"]["tokens"] for r in exp["models"]]
+    notes = f"""# Mergework 0.1.0 preview
+
+Source `{commit}` on {report["platform"]}. Python {report["python"]}, Chrome {report["browser"]}.
+The wheel and executable zipapp passed isolated install, migration, arbitrary-byte roundtrip and unsafe reuse rejection.
+
+The eight CLDR annotation shards yielded 512 held-out records totaling 21,912 bytes.
+The new language mix and 64 appended BPE ranks changed the token count from {counts[0]:,} to {counts[1]:,}.
+All three Transformer runs used 3,072 optimizer steps and the same raw records.
+Held-out bits per byte were {scores["old"]:.4f} for the old tokenizer, {scores["warm"]:.4f} for the expanded checkpoint and {scores["cold"]:.4f} for the new tokenizer trained from scratch.
+The full experiment, including unfavorable results, is in the evidence archive.
+
+The pinned public verification key has SHA-256 `{plan.sha((data/"public.bin").read_bytes())}`.
+The key is specific to this run. The release manifest binds the archive and its contents to this release.
+
+Open gates include the flagship production source and commit thresholds, broader corpora and training seeds, additional runtime profiles and cross-platform release testing.
+See the README for installation, scope and replay.
+"""
+    (out/"RELEASE.md").write_text(notes)
+    manifest = [f"{plan.sha(p.read_bytes())}  {p.name}\n" for p in sorted(out.iterdir()) if p.is_file()]
+    (out/"SHA256SUMS").write_text("".join(manifest))
+
+
+if __name__ == "__main__":
+    build()
