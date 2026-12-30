@@ -13,7 +13,7 @@ from mergework.vocab import Vocab
 from mergework.corpus import collect
 from mergework.train import bpe
 from mergework.unigram import unigram
-from . import plan, probes, replay, normalization, study, native_evidence
+from . import plan, probes, replay, normalization, study, native_evidence, disk_campaign
 
 
 def metrics(vocabs, report, heldout):
@@ -178,7 +178,7 @@ def migration(files, report, old, new, train, test):
                            rows, plan.STEPS * 2)
 
 
-def controls(report, files, vocabs, test):
+def controls(report, files, vocabs, train, test):
     """Rehash the changed record before checking the domain invariant."""
     checks = []
     def reject(name, item, verify):
@@ -224,6 +224,10 @@ def controls(report, files, vocabs, test):
     native["profiles"]["new"]["paths"][0][0] += 1
     reject("native token", native, lambda value: native_evidence.verify(
         dict(files, **{"native.json":canonical(value)}), vocabs, test, exp["witness"]))
+    disk = parse(files["disk.json"])
+    disk["resumed"]["history"][0]["replacements"] += 1
+    reject("disk rank", disk, lambda value: disk_campaign.verify(
+        dict(files, **{"disk.json":canonical(value)}), train, vocabs["old"], vocabs["new"]))
     return checks
 
 
@@ -249,7 +253,7 @@ def verify(path):
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
-                "cold.model inspector.png stream.json pruned.json hf.json native.json".split())
+                "cold.model inspector.png stream.json pruned.json hf.json native.json disk.json large.mw".split())
     names.update(normalization.FILES)
     names.update(study.FILES)
     names.update(name+".ids" for name in plan.ADVERSARIAL)
@@ -268,6 +272,7 @@ def verify(path):
         require(actual == audit.replay(vocabs["new"], raw) and hf.decode(actual).encode("latin1") == raw,
                 "HF held-out path mismatch")
     training(report["training"], vocabs, train)
+    disk_campaign.verify(files, train, vocabs["old"], vocabs["new"])
     from mergework import lineage
     for tag, mix in zip(vocabs, (plan.OLD, plan.NEW, plan.NEW)):
         corpus = collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, mix)])
@@ -314,8 +319,8 @@ def verify(path):
         require(record["tokens"] == len(ids) and record["bytes"] == len(data) and
                 record["ids"] == plan.sha(canonical(ids)) and record["elapsed_ns"] > 0 and
                 record["rss"] > 0, "stress record")
-    negatives = controls(report, files, vocabs, test)
-    require(len(negatives) == 8, "negative coverage")
+    negatives = controls(report, files, vocabs, train, test)
+    require(len(negatives) == 9, "negative coverage")
     print(json.dumps(dict(commit=report["commit"], verified=True, controls=negatives,
                           public_key_sha256=plan.sha(files["public.bin"]))))
 

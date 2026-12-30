@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from mergework.files import canonical, require
 from mergework.vocab import Vocab
-from . import browser, plan, probes, normalization, study, native_evidence
+from . import browser, plan, probes, normalization, study, native_evidence, disk_campaign
 
 
 def cli(*args, reject=False):
@@ -145,6 +145,7 @@ def run(out):
                 for name in ("numpy", "regex", "cryptography", "tokenizers", "playwright")},
             seed=plan.SEED, steps=plan.STEPS, old_mix=plan.OLD, new_mix=plan.NEW)
         report["training"] = training(staging, scratch, train)
+        disk_campaign.capture(cli, staging, scratch, train)
         vocabs = {name: Vocab.unpack((staging/(name+".mw")).read_bytes())
                   for name in ("old", "new", "unigram")}
         report["fuzz"] = probes.fuzz(*vocabs.values())
