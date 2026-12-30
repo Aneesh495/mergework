@@ -44,6 +44,8 @@ The bundle contains the target cache, the expanded checkpoint as hex and a recei
 
 [Freeze, train, resume and measure a weighted corpus](docs/shards.md) with `train-shards`. The trainer checks a bounded disk spool and verifies each rank of a resumed job.
 
+See the [signed vocabulary registry](docs/registry.md) for staged activation, verified export and rollback.
+
 ## Inspect the change
 
 ```sh

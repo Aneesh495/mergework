@@ -91,6 +91,22 @@ def migrate(args):
 
 def run(args):
     action = args.action
+    if action == "registry":
+        from . import registry
+        public = read(args.public, 32)
+        if args.operation in ("status", "export"):
+            state = registry.verify(read(args.path), public, args.expected)
+            if args.operation == "export":
+                target = args.target or state.active
+                require(target in state.versions, "unknown vocabulary")
+                write(args.output, state.versions[target].pack())
+                return dict(vocab=target, head=state.head)
+            return state.describe()
+        target = (load(args.vocab) if args.operation in ("init", "register")
+                  else getattr(args, "target", None))
+        return registry.commit(args.path, read(args.key, 32), public, args.operation, target,
+                               expected=getattr(args, "expected", None),
+                               parent=getattr(args, "parent", None), mode=getattr(args, "mode", None))
     if action == "profile-shards":
         from .profile import profile
         return profile(args.manifest, load(args.old), load(args.new))
@@ -184,6 +200,27 @@ def run(args):
 def parser():
     cli = argparse.ArgumentParser(prog="mergework", allow_abbrev=False)
     sub = cli.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("registry")
+    operations = p.add_subparsers(dest="operation", required=True)
+    for name in ("init", "register", "activate", "rollback", "status", "export"):
+        command = operations.add_parser(name)
+        command.add_argument("path")
+        command.add_argument("--public", required=True)
+        if name in ("init", "register", "activate", "rollback"):
+            command.add_argument("--key", required=True)
+        if name in ("init", "register"):
+            command.add_argument("vocab")
+        if name in ("register", "activate"):
+            command.add_argument("--mode", choices=("append", "reencode"), default="append")
+        if name == "register":
+            command.add_argument("--parent", required=True)
+        if name != "init":
+            command.add_argument("--expected", required=name not in ("status", "export"))
+        if name == "activate":
+            command.add_argument("target")
+        if name == "export":
+            command.add_argument("output")
+            command.add_argument("--target")
     p = sub.add_parser("profile-shards")
     p.add_argument("manifest")
     p.add_argument("old")
