@@ -63,10 +63,19 @@ def build():
     with tarfile.open(out/"evidence.tar.gz", "w:gz") as archive:
         archive.add(data, arcname="evidence")
         archive.add("corpus/LICENSE", arcname="UNICODE-LICENSE")
+        archive.add("corpus/domain/PSF-LICENSE", arcname="PSF-LICENSE")
+        archive.add("corpus/domain/freeze.json", arcname="domains.json")
+        archive.add("corpus/freeze.json", arcname="sources.json")
     shutil.copyfile(data/"inspector.png", out/"inspector.png")
     exp = report["experiment"]
     scores = {r["tag"]:r["evaluation"]["bits_per_byte"] for r in exp["models"]}
     counts = [r["evaluation"]["tokens"] for r in exp["models"]]
+    seeds = [dict(seed=report["seed"], runs=exp["models"]), *report["seeds"]]
+    series = [f'| {row["seed"]} | ' + " | ".join(f'{r["evaluation"]["bits_per_byte"]:.5f}'
+                        for r in row["runs"]) + " |" for row in seeds]
+    table = "\n".join(series)
+    control = sum(row["source"]["tokens"] for row in report["budget_control"].values())
+    transferred = sum(row["delta"] for row in report["transfer"].values())
     notes = f"""# Mergework 0.1.0 preview
 
 Source `{commit}` on {report["platform"]}. Python {report["python"]}, Chrome {report["browser"]}.
@@ -78,10 +87,18 @@ All three Transformer runs used 3,072 optimizer steps and the same raw records.
 Held-out bits per byte were {scores["old"]:.4f} for the old tokenizer, {scores["warm"]:.4f} for the expanded checkpoint and {scores["cold"]:.4f} for the new tokenizer trained from scratch.
 The full experiment, including unfavorable results, is in the evidence archive.
 
+| Seed | Old | Warm | Cold |
+| --- | ---: | ---: | ---: |
+{table}
+
+Keeping the original language mix at the same expanded size produced {control:,} held-out tokens.
+Across 3,072 transfer records from CLDR locale data and CPython code the net token delta was {transferred:,}.
+The report includes independent optimizer comparisons, Unicode offset checks, signed training and migration receipts, and full adversarial ID streams.
+
 The pinned public verification key has SHA-256 `{plan.sha((data/"public.bin").read_bytes())}`.
 The key is specific to this run. The release manifest binds the archive and its contents to this release.
 
-Open gates include the flagship production source and commit thresholds, broader corpora and training seeds, additional runtime profiles and cross-platform release testing.
+Open gates include the flagship production source threshold and full platform coverage. These are bounded experiments with three seeds, not claims about large models or prose.
 See the README for installation, scope and replay.
 """
     (out/"RELEASE.md").write_text(notes)

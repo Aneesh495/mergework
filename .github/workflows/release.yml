@@ -11,7 +11,7 @@ permissions:
 jobs:
   candidate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       PYTHONHASHSEED: '0'
       OMP_NUM_THREADS: '1'
@@ -55,8 +55,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -eu
-          [[ "$TAG" == "v0.1.0-preview.1" ]]
+          [[ "$TAG" == "v0.1.0-preview.2" ]]
           sha256sum -c SHA256SUMS
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Mergework 0.1.0 preview 1" --prerelease --draft --notes-file RELEASE.md \
+            --title "Mergework 0.1.0 preview 2" --prerelease --draft --notes-file RELEASE.md \
             *.whl mergework.pyz evidence.tar.gz requirements.lock SHA256SUMS RELEASE.md inspector.png
