@@ -8,7 +8,7 @@ from . import cache, interop, receipt
 from .corpus import collect, lines
 from .diff import compare
 from .encode import decode, encode, sample
-from .files import Error, MAX_INPUT, bounded, canonical, digest, parse, read, require, unhex, write
+from .files import MAX_INPUT, canonical, digest, parse, read, require, unhex, write
 from .text import batch, inspect
 from .train import bpe
 from .unigram import unigram
@@ -64,6 +64,11 @@ def run(args):
         return training(args)
     if action == "migrate":
         return migrate(args)
+    if action == "audit":
+        from .audit import check_bundle
+        rows = check_bundle(load(args.old), load(args.new), read(args.cache), parse(read(args.bundle)),
+                            read(args.public, 32), read(args.checkpoint) if args.checkpoint else None)
+        return dict(verified=True, rows=rows)
     if action == "demo":
         from .demo import demo
         return demo(args.directory)
@@ -123,12 +128,17 @@ def parser():
     p.add_argument("--state")
     p.add_argument("--stop", type=int)
     p.add_argument("--resume", action="store_true")
-    for action in ("diff", "migrate", "serve"):
+    for action in ("diff", "migrate", "serve", "audit"):
         p = sub.add_parser(action)
         p.add_argument("old")
         p.add_argument("new")
         if action == "diff":
             p.add_argument("hex")
+        elif action == "audit":
+            p.add_argument("cache")
+            p.add_argument("bundle")
+            p.add_argument("public")
+            p.add_argument("--checkpoint")
         elif action == "serve":
             p.add_argument("--port", type=int, default=8787)
         else:
