@@ -1,0 +1,16 @@
+digraph "Budget planner" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.28, ranksep=0.48]
+  node [shape=box, fontname="Helvetica", fontsize=13, margin="0.18,0.13", style="filled,rounded", fillcolor="#e2f0eb", color="#347568", fontcolor="#143635"]
+  edge [color="#536668", arrowsize=0.7]
+  n0 [label="Training mix"]
+  n1 [label="Candidate ranks"]
+  n2 [label="Calibration split"]
+  n3 [label="Token curve"]
+  n4 [label="Repair limit"]
+  n5 [label="Embedding limit"]
+  n6 [label="Chosen prefix", fillcolor="#ffe2c9", color="#b97846"]
+  n0 -> n1 -> n3 -> n6
+  n2 -> n3
+  n4 -> n6
+  n5 -> n1
+}

@@ -1,0 +1,16 @@
+digraph "Vocabulary wire" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.28, ranksep=0.48]
+  node [shape=box, fontname="Helvetica", fontsize=13, margin="0.18,0.13", style="filled,rounded", fillcolor="#e2f0eb", color="#347568", fontcolor="#143635"]
+  edge [color="#536668", arrowsize=0.7]
+  n0 [label="Header"]
+  n1 [label="Canonical payload"]
+  n2 [label="SHA-256 trailer"]
+  n3 [label="Integrity check"]
+  n4 [label="ABI validation"]
+  n5 [label="Rank derivation"]
+  n6 [label="Vocabulary fingerprint", fillcolor="#ffe2c9", color="#b97846"]
+  n0 -> n3 -> n4 -> n5 -> n6
+  n1 -> n3
+  n2 -> n3
+  n1 -> n4
+}

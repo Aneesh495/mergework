@@ -1,0 +1,22 @@
+digraph "Architecture" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.28, ranksep=0.48]
+  node [shape=box, fontname="Helvetica", fontsize=13, margin="0.18,0.13", style="filled,rounded", fillcolor="#e2f0eb", color="#347568", fontcolor="#143635"]
+  edge [color="#536668", arrowsize=0.7]
+  n0 [label="Frozen shards"]
+  n1 [label="Training"]
+  n2 [label="Vocabulary ABI"]
+  n3 [label="Byte or text input"]
+  n4 [label="Encoder"]
+  n5 [label="Segment cache"]
+  n6 [label="Migration"]
+  n7 [label="Expanded checkpoint"]
+  n8 [label="Inspector"]
+  n9 [label="Receipt audit", fillcolor="#ffe2c9", color="#b97846"]
+  n0 -> n1 -> n2 -> n4 -> n5 -> n6 -> n7
+  n3 -> n4
+  n2 -> n6
+  n4 -> n8
+  n6 -> n9
+  n7 -> n9
+  n0 -> n9
+}

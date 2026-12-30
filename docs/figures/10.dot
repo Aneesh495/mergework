@@ -1,0 +1,15 @@
+digraph "Model growth" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.28, ranksep=0.48]
+  node [shape=box, fontname="Helvetica", fontsize=13, margin="0.18,0.13", style="filled,rounded", fillcolor="#e2f0eb", color="#347568", fontcolor="#143635"]
+  edge [color="#536668", arrowsize=0.7]
+  n0 [label="Saved tensors"]
+  n1 [label="Old rows"]
+  n2 [label="Merge parents"]
+  n3 [label="Averaged rows"]
+  n4 [label="Expanded table"]
+  n5 [label="Causal block"]
+  n6 [label="Updated checkpoint", fillcolor="#ffe2c9", color="#b97846"]
+  n0 -> n1 -> n4 -> n5 -> n6
+  n1 -> n2 -> n3 -> n4
+  n0 -> n5
+}
