@@ -1,0 +1,183 @@
+"""Operator entry points. Stdout carries results, stderr carries errors."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import cache, interop, receipt
+from .corpus import collect, lines
+from .diff import compare
+from .encode import decode, encode, sample
+from .files import Error, MAX_INPUT, bounded, canonical, digest, parse, read, require, unhex, write
+from .text import batch, inspect
+from .train import bpe
+from .unigram import unigram
+from .vocab import Vocab
+
+
+def load(path):
+    return Vocab.unpack(read(path))
+
+
+def training(args):
+    shards = []
+    for spec in args.shards:
+        weight, sep, path = spec.partition(":")
+        require(sep and weight.isdecimal(), "expected WEIGHT:PATH")
+        shards.append((int(weight), lines(path)))
+    corpus = collect(shards)
+    if args.algorithm == "unigram":
+        require(not any([args.base, args.state, args.stop, args.resume]), "unigram fits from scratch")
+        vocab = unigram(corpus, args.size)
+    else:
+        base = load(args.base) if args.base else None
+        vocab = bpe(corpus, args.size, base=base, state=args.state,
+                    restart=args.resume, stop=args.stop)
+    result = dict(vocab=vocab.fingerprint, size=len(vocab.pieces), records=corpus.records,
+                  corpus=corpus.fingerprint, bytes=corpus.size)
+    if args.stop and args.stop < args.size and len(vocab.pieces) == args.stop:
+        return dict(result, status="paused")
+    write(args.output, vocab.pack())
+    return result
+
+
+def migrate(args):
+    old, new = load(args.old), load(args.new)
+    raw = read(args.cache)
+    target, proof = cache.migrate(old, new, raw, mode=args.mode)
+    bundle = dict(version=1, cache=parse(target), receipt=proof)
+    if args.checkpoint:
+        from .model import expand
+        source = read(args.checkpoint)
+        weights = expand(old, new, source)
+        proof["model"] = dict(old=digest(source), new=digest(weights))
+        bundle["model"] = weights.hex()
+    if args.key:
+        bundle["signed"] = parse(receipt.sign(proof, read(args.key, 32)))
+    write(args.output, canonical(bundle))
+    return dict(source=proof["source"], target=proof["target"], ranges=proof["ranges"])
+
+
+def run(args):
+    action = args.action
+    if action == "train":
+        return training(args)
+    if action == "migrate":
+        return migrate(args)
+    if action == "demo":
+        from .demo import demo
+        return demo(args.directory)
+    if action == "serve":
+        from .server import serve
+        return serve(load(args.old), load(args.new), args.port)
+    if action == "diff":
+        return compare(load(args.old), load(args.new), unhex(args.hex))
+    if action == "import":
+        v = interop.import_bpe(parse(read(args.profile)))
+        write(args.output, v.pack())
+        return dict(vocab=v.fingerprint)
+    vocab = load(args.vocab)
+    if action == "export":
+        write(args.output, canonical(interop.export_bpe(vocab)))
+        return dict(vocab=vocab.fingerprint)
+    if action == "encode":
+        if args.text is not None:
+            require(args.seed is None, "sampling is byte-only")
+            return inspect(vocab, args.text, route=args.specials)
+        require(not args.specials, "special routing requires text")
+        raw = unhex(args.hex) if args.hex is not None else read(args.file, MAX_INPUT)
+        trace = []
+        ids = sample(vocab, raw, args.seed) if args.seed is not None else encode(vocab, raw, trace=trace)
+        return dict(ids=ids, trace=trace)
+    if action == "decode":
+        return dict(hex=decode(vocab, args.ids, specials=args.specials).hex())
+    if action == "batch":
+        return batch(vocab, args.texts, args.width, truncate=args.truncate)
+    if action == "cache":
+        data = cache.pack(vocab, lines(args.input))
+        write(args.output, data)
+        return dict(cache=digest(data))
+    from . import model
+    if action == "fit":
+        rows = cache.unpack(vocab, read(args.cache))
+        weights, steps = model.unpack(vocab, read(args.checkpoint)) if args.checkpoint else (
+            model.init(vocab, args.seed), 0)
+        losses = model.fit(weights, rows, args.steps)
+        write(args.output, model.pack(vocab, weights, steps + args.steps))
+        return dict(steps=steps + args.steps, losses=losses)
+    weights, steps = model.unpack(vocab, read(args.checkpoint))
+    if action == "evaluate":
+        return model.evaluate(weights, cache.unpack(vocab, read(args.cache)))
+    return model.generate(vocab, weights, unhex(args.hex), args.limit)
+
+
+def parser():
+    cli = argparse.ArgumentParser(prog="mergework", allow_abbrev=False)
+    sub = cli.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("train")
+    p.add_argument("output")
+    p.add_argument("shards", nargs="+", metavar="WEIGHT:PATH")
+    p.add_argument("--algorithm", choices=("bpe", "unigram"), default="bpe")
+    p.add_argument("--size", type=int, required=True)
+    p.add_argument("--base")
+    p.add_argument("--state")
+    p.add_argument("--stop", type=int)
+    p.add_argument("--resume", action="store_true")
+    for action in ("diff", "migrate", "serve"):
+        p = sub.add_parser(action)
+        p.add_argument("old")
+        p.add_argument("new")
+        if action == "diff":
+            p.add_argument("hex")
+        elif action == "serve":
+            p.add_argument("--port", type=int, default=8787)
+        else:
+            p.add_argument("cache")
+            p.add_argument("output")
+            p.add_argument("--mode", choices=("repair", "reuse", "reencode"), default="repair")
+            p.add_argument("--key")
+            p.add_argument("--checkpoint")
+    for action in ("import", "export", "cache", "encode", "decode", "batch",
+                   "fit", "evaluate", "generate"):
+        p = sub.add_parser(action)
+        p.add_argument("profile" if action == "import" else "vocab")
+        if action in ("cache", "fit", "evaluate"):
+            p.add_argument("input" if action == "cache" else "cache")
+        if action in ("import", "export", "cache", "fit"):
+            p.add_argument("output")
+        if action == "encode":
+            inputs = p.add_mutually_exclusive_group(required=True)
+            for name in ("text", "hex", "file"):
+                inputs.add_argument("--" + name)
+            p.add_argument("--seed", type=int)
+        if action in ("encode", "decode"):
+            p.add_argument("--specials", action="store_true")
+        if action == "decode":
+            p.add_argument("ids", nargs="*", type=int)
+        if action == "batch":
+            p.add_argument("width", type=int)
+            p.add_argument("texts", nargs="+")
+            p.add_argument("--truncate", action="store_true")
+        if action == "fit":
+            p.add_argument("--checkpoint")
+            p.add_argument("--seed", type=int, default=7)
+            p.add_argument("--steps", type=int, required=True)
+        if action in ("evaluate", "generate"):
+            p.add_argument("checkpoint")
+        if action == "generate":
+            p.add_argument("hex")
+            p.add_argument("--limit", type=int, default=16)
+    sub.add_parser("demo").add_argument("directory")
+    return cli
+
+
+def main():
+    try:
+        result = run(parser().parse_args())
+        print(json.dumps(result, ensure_ascii=True, allow_nan=False))
+    except (ValueError, OSError, OverflowError) as exc:
+        print(json.dumps({"error": getattr(exc, "code", "input"), "message": str(exc)}), file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return 0
