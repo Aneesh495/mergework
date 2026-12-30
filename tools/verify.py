@@ -13,7 +13,7 @@ from mergework.vocab import Vocab
 from mergework.corpus import collect
 from mergework.train import bpe
 from mergework.unigram import unigram
-from . import plan, probes, replay
+from . import plan, probes, replay, normalization
 
 
 def metrics(vocabs, report, heldout):
@@ -208,7 +208,7 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources")
+           "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources text")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
@@ -220,6 +220,7 @@ def verify(path):
     names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
                 "cold.model inspector.png stream.json".split())
+    names.update(normalization.FILES)
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}
     require({n: plan.sha(blob) for n, blob in files.items()} == report["artifacts"], "artifact digest")
@@ -232,6 +233,7 @@ def verify(path):
         corpus = collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, mix)])
         parent = vocabs["old"] if tag == "new" else None
         lineage.audit(vocabs[tag], corpus, files[tag+".signed"], files["public.bin"], parent)
+    normalization.verify(files, vocabs["old"], report["text"])
     check_transfer(report["transfer"], vocabs["old"], vocabs["new"])
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
