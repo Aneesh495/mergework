@@ -91,6 +91,9 @@ def migrate(args):
 
 def run(args):
     action = args.action
+    if action == "profile-shards":
+        from .profile import profile
+        return profile(args.manifest, load(args.old), load(args.new))
     if action == "train-shards":
         from .disktrain import Options, train
         options = Options(args.size, args.workers, args.seconds, args.work)
@@ -181,6 +184,10 @@ def run(args):
 def parser():
     cli = argparse.ArgumentParser(prog="mergework", allow_abbrev=False)
     sub = cli.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("profile-shards")
+    p.add_argument("manifest")
+    p.add_argument("old")
+    p.add_argument("new")
     p = sub.add_parser("train-shards")
     p.add_argument("manifest")
     p.add_argument("output")

@@ -16,6 +16,25 @@ class Manifest(unittest.TestCase):
         (self.root/"en").write_bytes(b"one\n\nthree\r\n")
         (self.root/"ja").write_bytes("カタカナ\n".encode())
 
+    def test_profile(self):
+        from mergework.profile import profile
+        from mergework.vocab import Vocab
+        (self.root/"en").write_bytes(b"ab\na\nb\nab\n")
+        (self.root/"ja").write_bytes(b"ab\n\n")
+        old = Vocab("bpe")
+        new = old.append(97, 98)
+        shards.freeze(self.manifest, [shards.spec("en:2:en"), shards.spec("ja:4:ja")])
+        result = profile(self.manifest, old, new)
+        self.assertEqual(result["overall"]["weighted_delta"], -8)
+        self.assertEqual(result["overall"]["delta"], -3)
+        self.assertEqual(result["overall"]["repair_runs"], 2)
+        self.assertEqual(result["languages"]["en"]["repairs"], 2)
+        self.assertEqual(result["languages"]["ja"]["first_repair"], 4)
+        self.assertEqual(result["languages"]["en"]["removed"], 2)
+        self.assertEqual(profile(self.manifest, new, new)["overall"]["repairs"], 0)
+        with self.assertRaises(Error):
+            profile(self.manifest, old, Vocab("bpe", policy="nfc"))
+
     def test_records_and_layout(self):
         sources = [shards.spec("en:2:en"), shards.spec("ja:3:ja")]
         expected = collect([(2, [b"one", b"", b"three\r"]), (3, ["カタカナ".encode()])])

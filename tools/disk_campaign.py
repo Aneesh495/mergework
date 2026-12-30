@@ -1,6 +1,8 @@
 """Reproduce the same learned ranks from files, split files and a resumed job."""
 from collections import Counter
 from itertools import pairwise
+import hashlib
+import math
 from time import perf_counter_ns
 
 from mergework import audit
@@ -64,7 +66,8 @@ def capture(cli, out, scratch, train):
     elapsed = perf_counter_ns()-start
     require(scaled["bytes"] > 524288 and scaled["records"] > 8192, "small corpus")
     require(scaled["vocab"] == paused["vocab"], "repeat changed winner")
-    (out/"disk.json").write_bytes(canonical(dict(version=1, paused=paused, resumed=resumed,
+    profile = cli("profile-shards", normal, base, out/"new.mw")
+    (out/"disk.json").write_bytes(canonical(dict(version=1, profile=profile, paused=paused, resumed=resumed,
         fresh=fresh, resharded=resharded, scaled=scaled, rejected=rejected, elapsed_ns=elapsed)))
 
 
@@ -127,10 +130,70 @@ def reference(train, base, size):
     return vocabulary, history, initial
 
 
+def check_profile(report, train, old, new):
+    manifest = rebuild_manifest(train, "normal")
+    require(report["manifest"] == digest(canonical(manifest)) and report["corpus"] == manifest["corpus"]
+            and report["append_only"] is True and report["old"] == old.fingerprint
+            and report["new"] == new.fingerprint and report["version"] == 1, "profile identity")
+    require(report["languages"].keys() == train.keys(), "language coverage")
+    paths = hashlib.sha256()
+    groups = {name: [] for name in plan.LANG}
+    all_rows = []
+    for lang, weight in zip(plan.LANG, plan.NEW):
+        for raw in train[lang]:
+            a, b = audit.replay(old, raw), audit.replay(new, raw)
+            ordinal = len(all_rows)
+            paths.update(canonical([ordinal, a, b]))
+            row = (ordinal, weight, raw, a, b)
+            groups[lang].append(row)
+            all_rows.append(row)
+    require(paths.hexdigest() == report["paths"], "profile paths")
+    for data, rows in [(report["overall"], all_rows)] + [
+            (report["languages"][lang], group) for lang, group in groups.items()]:
+        before = sum(len(a) for _, _, _, a, _ in rows)
+        after = sum(len(b) for _, _, _, _, b in rows)
+        weighted_before = sum(w*len(a) for _, w, _, a, _ in rows)
+        weighted_after = sum(w*len(b) for _, w, _, _, b in rows)
+        repairs = [i for i, _, _, a, b in rows if a != b]
+        runs = sum(i == 0 or ordinal != repairs[i-1]+1 for i, ordinal in enumerate(repairs))
+        size = sum(len(raw) for _, _, raw, _, _ in rows)
+        require(data["records"] == len(rows) and data["bytes"] == size and
+                data["source"]["tokens"] == before and data["target"]["tokens"] == after and
+                data["delta"] == after-before and data["weighted_delta"] == weighted_after-weighted_before and
+                data["weighted_source"] == weighted_before and data["weighted_target"] == weighted_after and
+                data["repairs"] == data["changed"] == len(repairs) and data["repair_runs"] == runs and
+                data["first_repair"] == (repairs[0] if repairs else None), "language impact")
+        removed = added = 0
+        counts = [Counter(), Counter()]
+        for _, _, raw, a, b in rows:
+            x, y = set(audit.offsets(old, a)), set(audit.offsets(new, b))
+            removed += len(x-y)
+            added += len(y-x)
+            counts[0].update(old.pieces[i] for i in a)
+            counts[1].update(new.pieces[i] for i in b)
+        require(data["removed"] == removed and data["added"] == added, "language boundaries")
+        distributions = []
+        keys = sorted(counts[0].keys() | counts[1].keys())
+        for name, counter, pos in zip(("source", "target"), counts, (3, 4)):
+            total = counter.total()
+            rare = sum(n == 1 for n in counter.values())
+            expected = dict(tokens=total, unique=len(counter), rare=rare, rare_rate=rare/total,
+                            fallback=sum(n for k,n in counter.items() if len(k) == 1),
+                            longest=max(len(r[pos]) for r in rows), bytes_per_token=size/total)
+            require(data[name] == expected, "language token metrics")
+            distributions.append([counter[k]/total for k in keys])
+        def entropy(values):
+            return -sum(x*math.log2(x) for x in values if x)
+        p, q = distributions
+        js = entropy([(x+y)/2 for x,y in zip(p,q)]) - (entropy(p)+entropy(q))/2
+        require(math.isclose(data["divergence"], js, abs_tol=1e-12), "profile divergence")
+
+
 def verify(files, train, old, new):
-    result = fields(parse(files["disk.json"]), "version paused resumed fresh resharded scaled rejected elapsed_ns")
+    result = fields(parse(files["disk.json"]), "version profile paused resumed fresh resharded scaled rejected elapsed_ns")
     require(result["version"] == 1 and result["rejected"]["error"] == "resume" and
             type(result["elapsed_ns"]) is int and result["elapsed_ns"] > 0, "disk campaign status")
+    check_profile(result["profile"], train, old, new)
     fitted, history, initial = reference(train, old, plan.SIZES[1])
     require(fitted == new, "rank replay differs")
     partial = old
