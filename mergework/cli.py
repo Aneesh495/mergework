@@ -26,6 +26,13 @@ def training(args):
         require(sep and weight.isdecimal(), "expected WEIGHT:PATH")
         shards.append((int(weight), lines(path)))
     corpus = collect(shards)
+    if args.action == "plan":
+        from .budget import Budget, schedule
+        cal = collect([(1, lines(args.calibration))])
+        vocab, report = schedule(load(args.base), corpus, cal,
+                                 Budget(args.size, args.tokens, args.repairs, args.embedding_bytes))
+        write(args.output, vocab.pack())
+        return dict(report, vocab=vocab.fingerprint)
     if args.algorithm == "unigram":
         require(not any([args.base, args.state, args.stop, args.resume]), "unigram fits from scratch")
         vocab = unigram(corpus, args.size)
@@ -60,7 +67,7 @@ def migrate(args):
 
 def run(args):
     action = args.action
-    if action == "train":
+    if action in ("train", "plan"):
         return training(args)
     if action == "migrate":
         return migrate(args)
@@ -128,6 +135,13 @@ def parser():
     p.add_argument("--state")
     p.add_argument("--stop", type=int)
     p.add_argument("--resume", action="store_true")
+    p = sub.add_parser("plan")
+    p.add_argument("base")
+    p.add_argument("output")
+    p.add_argument("calibration")
+    p.add_argument("shards", nargs="+", metavar="WEIGHT:PATH")
+    for name in ("size", "tokens", "repairs", "embedding-bytes"):
+        p.add_argument("--" + name, type=int, required=True)
     for action in ("diff", "migrate", "serve", "audit"):
         p = sub.add_parser(action)
         p.add_argument("old")
