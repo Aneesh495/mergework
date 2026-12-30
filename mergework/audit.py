@@ -62,9 +62,12 @@ def check_diff(old, new, raw, claimed, compatible):
     x, y = set(left), set(right)
     paths = []
     prev = i = j = 0
-    for boundary in sorted((x & y) - {0}):
-        end_i = left.index(boundary, i)
-        end_j = right.index(boundary, j)
+    # Advance each cursor once. A heavily split path can have hundreds of
+    # thousands of common boundaries, most with identical assignments.
+    for end_i, boundary in enumerate(left[1:], 1):
+        if boundary not in y:
+            continue
+        end_j = right.index(boundary, j + 1)
         if a[i:end_i] != b[j:end_j]:
             paths.append(dict(before=a[i:end_i], after=b[j:end_j], span=[prev, boundary]))
         i, j, prev = end_i, end_j, boundary
@@ -83,7 +86,7 @@ def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     fields(proof, "version old new source target mode append_only ranges diffs" +
            (" model" if checkpoint is not None else ""))
     target = canonical(bundle["cache"])
-    require(proof["version"] == 1 and proof["old"] == old.fingerprint and
+    require(type(proof["version"]) is int and proof["version"] == 1 and proof["old"] == old.fingerprint and
             proof["new"] == new.fingerprint and proof["source"] == digest(source) and
             proof["target"] == digest(target), "wrong receipt identities")
     n = len(old.pieces)
@@ -95,9 +98,10 @@ def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     first, second = parse(source), bundle["cache"]
     for data, vocab in ((first, old), (second, new)):
         fields(data, "version profile vocab rows")
-        require(data["version"] == 1 and data["profile"] == "bytes" and
+        require(type(data["version"]) is int and data["version"] == 1 and data["profile"] == "bytes" and
                 data["vocab"] == vocab.fingerprint and type(data["rows"]) is list, "bad cache header")
     rows = first["rows"]
+    require(type(proof["diffs"]) is list and type(proof["ranges"]) is list, "invalid receipt lists")
     require(len(rows) == len(second["rows"]) == len(proof["diffs"]) <= 8192, "record count")
     actions = []
     size = 0
@@ -115,7 +119,7 @@ def check_bundle(old, new, source, bundle, trusted, checkpoint=None):
     for span in proof["ranges"]:
         fields(span, "start end action")
         end = span["end"]
-        require(type(end) is int and span["start"] == position < end <= len(rows) and
+        require(type(end) is int and type(span["start"]) is int and span["start"] == position < end <= len(rows) and
                 actions[position:end] == [span["action"]] * (end-position), "invalid validity range")
         position = end
     require(position == len(rows), "uncovered records")
