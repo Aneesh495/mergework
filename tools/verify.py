@@ -220,6 +220,10 @@ def controls(report, files, vocabs, test):
         raw = bytes.fromhex(row["bytes"])
         require(audit.replay(vocabs["new"], raw) == row["ids"], "wrong streamed IDs")
     reject("stream path", sample, check_stream)
+    native = parse(files["native.json"])
+    native["profiles"]["new"]["paths"][0][0] += 1
+    reject("native token", native, lambda value: native_evidence.verify(
+        dict(files, **{"native.json":canonical(value)}), vocabs, test, exp["witness"]))
     return checks
 
 
@@ -311,7 +315,7 @@ def verify(path):
                 record["ids"] == plan.sha(canonical(ids)) and record["elapsed_ns"] > 0 and
                 record["rss"] > 0, "stress record")
     negatives = controls(report, files, vocabs, test)
-    require(len(negatives) >= 5, "negative coverage")
+    require(len(negatives) == 8, "negative coverage")
     print(json.dumps(dict(commit=report["commit"], verified=True, controls=negatives,
                           public_key_sha256=plan.sha(files["public.bin"]))))
 

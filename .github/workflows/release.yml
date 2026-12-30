@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      RUSTUP_TOOLCHAIN: '1.88.0'
+      CARGO_INCREMENTAL: '0'
       PYTHONHASHSEED: '0'
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
@@ -31,6 +33,11 @@ jobs:
           enable-cache: false
       - run: make bootstrap
       - run: make test
+      - run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt
+      - run: cargo fmt --manifest-path native/Cargo.toml --check
+      - run: cargo test --manifest-path native/Cargo.toml --locked --release
+      - run: make native
+      - run: .venv/bin/python -m tools.check_native
       - run: make acceptance
       - run: make release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -55,8 +62,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -eu
-          [[ "$TAG" == "v0.1.0-preview.2" ]]
+          [[ "$TAG" == "v0.1.0-preview.3" ]]
           sha256sum -c SHA256SUMS
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Mergework 0.1.0 preview 2" --prerelease --draft --notes-file RELEASE.md \
-            *.whl mergework.pyz evidence.tar.gz requirements.lock SHA256SUMS RELEASE.md inspector.png
+            --title "Mergework 0.1.0 preview 3" --prerelease --draft --notes-file RELEASE.md \
+            *.whl mergework.pyz mw-native-linux-x86_64.tar.gz evidence.tar.gz requirements.lock SHA256SUMS RELEASE.md inspector.png

@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 import zipapp
 
-from . import plan
+from . import plan, native_package
 from mergework.files import require
 
 
@@ -60,6 +60,7 @@ def build():
                               compressed=True)
     shutil.copyfile("requirements.lock", out/"requirements.lock")
     smoke(out, wheel, app)
+    native = native_package.build(out, data)
     with tarfile.open(out/"evidence.tar.gz", "w:gz") as archive:
         archive.add(data, arcname="evidence")
         archive.add("corpus/LICENSE", arcname="UNICODE-LICENSE")
@@ -80,6 +81,10 @@ def build():
 
 Source `{commit}` on {report["platform"]}. Python {report["python"]}, Chrome {report["browser"]}.
 The wheel and executable zipapp passed isolated install, migration, arbitrary-byte roundtrip and unsafe reuse rejection.
+The Linux x86-64 native executable passed stream, decode and error handling checks after extraction.
+It reads the same vocabulary files as the Python library and supports byte BPE, unigram, UTF-8 inspection and checked migration.
+The native evidence records every held-out path plus five binary and duplicate cases per profile. The verifier independently checks the paths, merge steps, offsets and stream results.
+The executable SHA-256 is `{json.loads((data/"native.json").read_bytes())["executable"]}`.
 
 The eight CLDR annotation shards yielded 512 held-out records totaling 21,912 bytes.
 The new language mix and 64 appended BPE ranks changed the token count from {counts[0]:,} to {counts[1]:,}.
@@ -102,7 +107,7 @@ Open gates include the flagship production source threshold and full platform co
 See the README for installation, scope and replay.
 """
     (out/"RELEASE.md").write_text(notes)
-    assets = [wheel, app, out/"evidence.tar.gz", out/"inspector.png", out/"requirements.lock", out/"RELEASE.md"]
+    assets = [wheel, app, native, out/"evidence.tar.gz", out/"inspector.png", out/"requirements.lock", out/"RELEASE.md"]
     manifest = [f"{plan.sha(p.read_bytes())}  {p.name}\n" for p in sorted(assets)]
     (out/"SHA256SUMS").write_text("".join(manifest))
 
