@@ -148,6 +148,11 @@ def run(out):
         vocabs = {name: Vocab.unpack((staging/(name+".mw")).read_bytes())
                   for name in ("old", "new", "unigram")}
         report["fuzz"] = probes.fuzz(*vocabs.values())
+        profile = staging/"hf.json"
+        cli("export", staging/"new.mw", profile)
+        cli("import", profile, scratch/"imported")
+        require((scratch/"imported").read_bytes() == (staging/"new.mw").read_bytes(),
+                "interchange artifact changed")
         report["oracles"] = probes.optimizer_oracles()
         report["metrics"] = {name: {lang: probes.metrics(v, rows) for lang, rows in
                                       (test | plan.SYNTHETIC).items()} for name, v in vocabs.items()}
