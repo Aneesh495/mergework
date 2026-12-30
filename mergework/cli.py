@@ -108,6 +108,12 @@ def run(args):
         write(args.output, v.pack())
         return dict(vocab=v.fingerprint)
     vocab = load(args.vocab)
+    if action in ("prune", "restore"):
+        from .prune import materialize, prune
+        data = read(args.input)
+        result = prune(vocab, data, args.budget) if action == "prune" else materialize(vocab, data)
+        write(args.output, result)
+        return dict(bytes=len(result), sha256=digest(result))
     if action == "stream":
         from .stream import encode_file
         with single_writer(args.state or args.output):
@@ -220,6 +226,13 @@ def parser():
         if action == "generate":
             p.add_argument("hex")
             p.add_argument("--limit", type=int, default=16)
+    for name in ("prune", "restore"):
+        p = sub.add_parser(name)
+        p.add_argument("vocab")
+        p.add_argument("input")
+        p.add_argument("output")
+        if name == "prune":
+            p.add_argument("--budget", type=int, required=True)
     p = sub.add_parser("stream")
     p.add_argument("vocab")
     p.add_argument("input")
