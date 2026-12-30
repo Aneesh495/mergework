@@ -1,0 +1,55 @@
+from pathlib import Path
+from random import Random
+import tempfile
+import unittest
+
+from mergework.corpus import collect
+from mergework.encode import Stream, decode, encode, reference, sample
+from mergework.files import Error
+from mergework.train import bpe, slow_bpe
+from mergework.unigram import exhaustive, posterior, unigram
+from mergework.vocab import Vocab
+
+
+class Training(unittest.TestCase):
+    def test_rank_order(self):
+        data = collect([(1, [b"ba", b"ab", b"aab", b"bba"])])
+        self.assertEqual(bpe(data, 261).merges, ((97, 98),))
+        rng = Random(29)
+        for _ in range(40):
+            records = [rng.randbytes(10).translate(bytes(i % 4 for i in range(256)))
+                       for _ in range(12)]
+            corpus = collect([(3, records), (1, [b"aa"])])
+            vocab = bpe(corpus, 280)
+            self.assertEqual(vocab, slow_bpe(corpus, 280))
+            for raw in records:
+                expected = reference(vocab, raw)
+                self.assertEqual(encode(vocab, raw), expected)
+                stream = Stream(vocab)
+                ids = []
+                for byte in raw:
+                    ids.extend(stream.feed(bytes([byte])))
+                self.assertEqual(ids + stream.feed(b"", final=True), expected)
+                self.assertEqual(decode(vocab, sample(vocab, raw, 3)), raw)
+
+    def test_restart(self):
+        corpus = collect([(2, [b"abababab", b"zebra"])])
+        with tempfile.TemporaryDirectory() as root:
+            state = Path(root) / "checkpoint"
+            bpe(corpus, 267, state=state, stop=263)
+            self.assertEqual(bpe(corpus, 267, state=state, restart=True), bpe(corpus, 267))
+            with self.assertRaises(Error):
+                bpe(corpus, 266, state=state, restart=True)
+
+    def test_unigram(self):
+        corpus = collect([(2, [b"abab", b"aba", b"aba", b"babab"])])
+        vocab = unigram(corpus, 266)
+        self.assertEqual(vocab, unigram(corpus, 266, oracle=exhaustive))
+        for raw in corpus.counts:
+            ll, counts = posterior(vocab, raw)
+            exact, expected, ids = exhaustive(vocab, raw)
+            self.assertAlmostEqual(ll, exact)
+            for i, weight in counts.items():
+                self.assertAlmostEqual(weight, expected[i])
+            self.assertEqual(encode(vocab, raw), ids)
+        self.assertEqual(Vocab.unpack(vocab.pack()), vocab)
