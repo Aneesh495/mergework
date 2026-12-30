@@ -92,11 +92,15 @@ class TextDecoder:
         self.vocab = vocab
         self.codec = codecs.getincrementaldecoder("utf-8")("strict")
         self.closed = False
+        self.bytes = 0
 
     def feed(self, ids, *, final=False):
         require(not self.closed, "decoder closed")
+        data = decode(self.vocab, ids)
+        bounded(self.bytes + len(data), 0, MAX_INPUT)
+        self.bytes += len(data)
         try:
-            text = self.codec.decode(decode(self.vocab, ids), final=final)
+            text = self.codec.decode(data, final=final)
         except UnicodeDecodeError as exc:
             self.closed = True
             raise Error("unicode", "invalid or incomplete UTF-8") from exc

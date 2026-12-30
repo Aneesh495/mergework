@@ -2,6 +2,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from mergework.stream import encode_file
+from mergework.text import TextDecoder
+from mergework.files import MAX_INPUT
 from mergework.files import Error, parse
 from itertools import product
 from mergework.encode import Stream, reference
@@ -9,6 +11,14 @@ from mergework.vocab import Vocab
 
 
 class Streaming(unittest.TestCase):
+    def test_decoder_total_limit(self):
+        v = Vocab("bpe")
+        decoder = TextDecoder(v)
+        decoder.feed([97]*MAX_INPUT)
+        with self.assertRaises(Error):
+            decoder.feed([97])
+        self.assertEqual(decoder.feed([], final=True), "")
+
     def test_checkpoint_at_partial_token(self):
         vocab = Vocab("bpe").append(97, 98).append(260, 260)
         with TemporaryDirectory() as root:

@@ -35,10 +35,12 @@ def encode_file(vocab, path, output, *, chunk=4096, state=None, restart=False, p
         require(restart or not Path(state).exists(), "stream state already exists", "resume")
     stream, ids = restore(vocab, raw, state) if restart else (Stream(vocab), [])
     end = pause or len(raw)
+    saved = stream.count
     require(end >= stream.count, "pause precedes checkpoint")
     for pos in range(stream.count, end, chunk):
         ids.extend(stream.feed(raw[pos:min(end, pos+chunk)]))
-        if state:
+        if state and (stream.count - saved >= 4096 or stream.count == end):
+            saved = stream.count
             value = snapshot(stream, raw, ids)
             write(state, canonical(dict(snapshot=value, checksum=digest(canonical(value)))), replace=True)
     if pause and pause < len(raw):
