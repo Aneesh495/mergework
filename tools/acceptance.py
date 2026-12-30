@@ -155,7 +155,7 @@ def run(out):
         domains = plan.domain_rows()
         report["transfer"] = {name: measure(vocabs["old"], vocabs["new"], rows)
                               for name, rows in domains.items()}
-        report["limits"] = probes.limits(vocabs["new"])
+        report["limits"] = probes.limits(vocabs["new"], staging)
         guard.check(128*1024*1024)
         report["experiment"] = experiment(staging, scratch, train, test)
         report["text"] = normalization.capture(cli, staging, scratch)

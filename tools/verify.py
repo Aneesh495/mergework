@@ -231,6 +231,7 @@ def verify(path):
                 "cold.model inspector.png stream.json pruned.json".split())
     names.update(normalization.FILES)
     names.update(study.FILES)
+    names.update(name+".ids" for name in plan.ADVERSARIAL)
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}
     require({n: plan.sha(blob) for n, blob in files.items()} == report["artifacts"], "artifact digest")
@@ -264,11 +265,22 @@ def verify(path):
     require(report["fuzz"] == probes.fuzz(*vocabs.values()), "fuzz counters")
     limits = report["limits"]
     require(limits["errors"] == {"short":"invalid", "trailing":"invalid", "checksum":"invalid",
-           "oversized":"budget", "surrogate":"unicode", "special":"special"}, "error coverage")
+           "oversized":"budget", "surrogate":"unicode", "special":"special",
+           "text_overflow":"budget", "expansion":"budget"}, "error coverage")
+    import unicodedata
+    raw = "a" + "\u0301"*131071 + "b"
+    norm = unicodedata.normalize("NFC", raw).encode()
+    text = limits["text"]
+    require(text["raw"] == len(raw.encode()) == 262144 and text["normalized"] == len(norm) and
+            text["clusters"] == 2 and text["digest"] == plan.sha(norm) and text["elapsed_ns"] > 0,
+            "adversarial text coverage")
     require(limits["results"].keys() == plan.ADVERSARIAL.keys(), "stress coverage")
     for name, data in plan.ADVERSARIAL.items():
         record = limits["results"][name]
         ids = audit.replay(vocabs["new"], data)
+        wire = files[name+".ids"]
+        require(len(wire) == 2 * len(ids) and all(int.from_bytes(wire[2*i:2*i+2], "little") == token
+                for i, token in enumerate(ids)), "stress ID sequence")
         require(record["tokens"] == len(ids) and record["bytes"] == len(data) and
                 record["ids"] == plan.sha(canonical(ids)) and record["elapsed_ns"] > 0 and
                 record["rss"] > 0, "stress record")

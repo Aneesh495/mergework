@@ -102,7 +102,7 @@ def rejected(fn):
     raise ValueError("invalid artifact accepted")
 
 
-def limits(vocab):
+def limits(vocab, out):
     wire = vocab.pack()
     errors = {"short": rejected(lambda: Vocab.unpack(wire[:9])),
               "trailing": rejected(lambda: Vocab.unpack(wire+b"x")),
@@ -116,9 +116,22 @@ def limits(vocab):
         ids = encode(vocab, raw)
         elapsed = perf_counter_ns() - start
         require(decode(vocab, ids) == raw, "stress roundtrip")
+        from array import array
+        values = array("H", ids)
+        if sys.byteorder != "little":
+            values.byteswap()
+        (out/(name+".ids")).write_bytes(values.tobytes())
         results[name] = dict(bytes=len(raw), tokens=len(ids), ids=digest(canonical(ids)),
                              elapsed_ns=elapsed, rss=peak())
-    return dict(errors=errors, results=results)
+    from mergework.text import normalize
+    exact = "a" + "\u0301" * 131071 + "b"
+    start = perf_counter_ns()
+    text, spans = normalize(exact, "nfc")
+    elapsed = perf_counter_ns()-start
+    errors["text_overflow"] = rejected(lambda: normalize(exact+"x", "nfc"))
+    errors["expansion"] = rejected(lambda: normalize("\u0344"*100000, "nfc"))
+    return dict(errors=errors, results=results, text=dict(raw=len(exact.encode()),
+                normalized=len(text.encode()), clusters=len(spans), digest=digest(text.encode()), elapsed_ns=elapsed))
 
 
 def metrics(vocab, rows):
