@@ -1,0 +1,56 @@
+{
+  "license": "Unicode-3.0",
+  "notice": "b49d0e9f8ead51ca8b7df6fec89cc3ae6809198b4b9d43c74216da0118f23f5b",
+  "shards": {
+    "ar": {
+      "heldout": 64,
+      "text": "5ac0908ed74f38793e02fdc7e21cf994c53d27fe41b6ba779c80e7d63b650c40",
+      "train": 192,
+      "xml": "64e2f9817583f3e5378647bc2b6e82a7d6896f4a084072e1520500ef1afe3887"
+    },
+    "de": {
+      "heldout": 64,
+      "text": "e111d4e07e950aadb15d63ce8df26c12408d54d7b7d23a6332bd779322d68d75",
+      "train": 192,
+      "xml": "12eb92612539223d4dcfaec3c45437a31a82022b1c59160873fa4d4439dd7d07"
+    },
+    "en": {
+      "heldout": 64,
+      "text": "c3c42ac537fd1d7205f4d337423dcf2d572f478b9c5b6895491f46e65ce03a02",
+      "train": 192,
+      "xml": "8511aadd046fdba2f0ffe590266ced8bbf48175ad139b2675d85d7141057b235"
+    },
+    "es": {
+      "heldout": 64,
+      "text": "732d353fee405d30dce48429a8a86d9526cf9f1301fa2abfa9ce050c658345bf",
+      "train": 192,
+      "xml": "fe8384e9cd2ee0998eb00ddf5549272eb5b56739e539ef33fedcd727fce5026a"
+    },
+    "fr": {
+      "heldout": 64,
+      "text": "5167e070278bd2a6f816527f6be7f56c6d5a2eff68f240e431add82db763d66b",
+      "train": 192,
+      "xml": "1f20666212945352b3935878f83cf9f58ab479bbf027a76fbead72793943a8b7"
+    },
+    "hi": {
+      "heldout": 64,
+      "text": "2c06fd09d3ccf369fd59efe38a097184dd99d6f590937ea06c5d60f70bd2fa35",
+      "train": 192,
+      "xml": "a6b256ab43b7fa894564ac35b49cfa50f42778987f3e4ab4986477dbde1e2597"
+    },
+    "ja": {
+      "heldout": 64,
+      "text": "4e314458d9ec18cba6ed8598ae637cd02d84f7ce2b8de16de7f5d289057de033",
+      "train": 192,
+      "xml": "27b1009d4ca4cb61b68a9e8c52f974629d76d00b95711bd984783bc0f58d3da4"
+    },
+    "zh": {
+      "heldout": 64,
+      "text": "b52f80a3349dbac5a8e199c0849834c6d3aee19188984ed379acf927d174d85f",
+      "train": 192,
+      "xml": "92389f71659998736530c72d4dcc86e453fe0be170cde5c5ad27094cab2a2de8"
+    }
+  },
+  "source": "https://raw.githubusercontent.com/unicode-org/cldr/11299982335beb974c1c63c45265184e759c0f41/",
+  "version": 1
+}
