@@ -10,6 +10,8 @@ from .vocab import BASE, SPECIAL
 def reference(vocab, raw):
     ids = list(raw)
     for rank, pair in enumerate(vocab.merges, BASE):
+        if pair[0] not in ids:
+            continue
         result = []
         i = 0
         while i < len(ids):

@@ -11,7 +11,7 @@ from .vocab import BASE, BOS, EOS
 
 DIM = 24
 HEADS = 3
-WIDTH = 192
+WIDTH = 384
 SHAPES = {"position": (WIDTH, DIM), "q": (DIM, DIM), "k": (DIM, DIM),
           "v": (DIM, DIM), "out": (DIM, DIM), "up": (DIM, 2*DIM),
           "down": (2*DIM, DIM)}
@@ -56,7 +56,8 @@ def forward(w, ids):
     q, k, v = [heads(a @ w[name]) for name in ("q", "k", "v")]
     scale = math.sqrt(DIM//HEADS)
     scores = q @ k.swapaxes(1, 2) / scale
-    scores[:, np.triu_indices(length, 1)[0], np.triu_indices(length, 1)[1]] = -np.inf
+    upper = np.triu_indices(length, 1)
+    scores[:, upper[0], upper[1]] = -np.inf
     attention = softmax(scores)
     context = combine(attention @ v)
     h = x + context @ w["out"]
@@ -155,7 +156,7 @@ def pack(vocab, weights, steps):
         value = weights[name]
         require(value.shape == shape and np.isfinite(value).all(), "bad model tensor")
         body.extend(value.astype("<f8").tobytes())
-    meta = canonical(dict(vocab=vocab.fingerprint, steps=steps, architecture="causal-24x3-v1"))
+    meta = canonical(dict(vocab=vocab.fingerprint, steps=steps, architecture="causal-24x3-384-v1"))
     wire = PREFIX.pack(b"MWT1", len(meta), len(body)) + meta + body
     return wire + bytes.fromhex(digest(wire))
 
@@ -167,7 +168,7 @@ def unpack(vocab, wire):
             digest(wire[:-32]) == wire[-32:].hex(), "model integrity failure")
     offset = PREFIX.size + n
     meta = fields(parse(wire[PREFIX.size:offset]), "architecture vocab steps")
-    require(meta["vocab"] == vocab.fingerprint and meta["architecture"] == "causal-24x3-v1",
+    require(meta["vocab"] == vocab.fingerprint and meta["architecture"] == "causal-24x3-384-v1",
             "wrong model vocabulary or architecture")
     weights = {}
     for name, shape in shapes(vocab).items():
