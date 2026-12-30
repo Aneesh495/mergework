@@ -219,7 +219,7 @@ def verify(path):
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
-                "cold.model inspector.png".split())
+                "cold.model inspector.png stream.json".split())
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}
     require({n: plan.sha(blob) for n, blob in files.items()} == report["artifacts"], "artifact digest")
@@ -230,8 +230,17 @@ def verify(path):
     check_transfer(report["transfer"], vocabs["old"], vocabs["new"])
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
-    require(report["restart"] == dict(path=report["experiment"]["diff"]["new"],
-                                      decoded=dict(hex=report["experiment"]["witness"])), "restart")
+    witness = report["experiment"]["witness"]
+    expected = report["experiment"]["diff"]["new"]
+    restart = report["restart"]
+    require(restart["path"] == expected and restart["decoded"] == dict(hex=witness), "restart")
+    stream = parse(files["stream.json"])
+    require(stream == dict(version=1, vocab=vocabs["new"].fingerprint, bytes=witness, ids=expected),
+            "stream restart")
+    require(restart["stream"]["partial"]["status"] == "paused" and
+            restart["stream"]["partial"]["cursor"] == 10 and
+            restart["stream"]["final"] == dict(tokens=len(expected), bytes=len(witness)//2,
+                                              digest=plan.sha(files["stream.json"])), "stream counts")
     require(report["oracles"] == probes.optimizer_oracles(), "optimizer corpus mismatch")
     require(report["fuzz"] == probes.fuzz(*vocabs.values()), "fuzz counters")
     limits = report["limits"]

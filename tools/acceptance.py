@@ -152,7 +152,14 @@ def run(out):
         restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
         report["restart"] = dict(path=restart["ids"], decoded=cli("decode", staging/"new.mw", *restart["ids"]))
         require(report["restart"]["decoded"]["hex"] == report["experiment"]["witness"], "restart decode")
-        text = bytes.fromhex(report["experiment"]["witness"]).decode()
+        raw = bytes.fromhex(report["experiment"]["witness"])
+        input_file, output_file, state = scratch/"byte-input", staging/"stream.json", scratch/"stream.state"
+        input_file.write_bytes(raw)
+        args = ["stream", staging/"new.mw", input_file, output_file, "--state", state, "--chunk", 3]
+        partial = cli(*args, "--pause", 10)
+        require(partial["status"] == "paused" and not output_file.exists(), "stream did not pause")
+        report["restart"]["stream"] = dict(partial=partial, final=cli(*args, "--resume"))
+        text = raw.decode()
         report["browser"] = browser.check(vocabs["old"], vocabs["new"], text, staging/"inspector.png")
         report["resources"] = guard.check()
         report["artifacts"] = {p.name: plan.sha(p.read_bytes()) for p in staging.iterdir()}
