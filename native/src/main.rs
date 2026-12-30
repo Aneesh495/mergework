@@ -40,11 +40,11 @@ fn streamed(tokenizer: &Tokenizer, chunk: usize) -> Result<Vec<Id>, String> {
 
 fn main_result() -> Result<Vec<u8>, String> {
     let mut args = env::args_os().skip(1);
-    let usage = "usage: mw-native <info|encode|decode|batch|stream> vocabulary.mw [chunk]";
+    let usage = "usage: mw-native <info|encode|decode|batch|stream|text> vocabulary.mw [chunk]";
     let cmd = args.next().ok_or(usage)?;
     let path = args.next().ok_or(usage)?;
     let extra = args.next();
-    if args.next().is_some() || (extra.is_some() && cmd != "stream") {
+    if args.next().is_some() || (extra.is_some() && cmd != "stream" && cmd != "text") {
         return Err(usage.into());
     }
     let file = File::open(path).map_err(|e| e.to_string())?;
@@ -70,6 +70,18 @@ fn main_result() -> Result<Vec<u8>, String> {
             let raw = bounded_read(io::stdin(), MAX_INPUT)?;
             let ids = tokenizer.encode(&raw).map_err(|e| format!("{e:?}"))?;
             serde_json::to_vec(&ids).map_err(|e| e.to_string())
+        }
+        Some("text") => {
+            let route = match extra {
+                None => false,
+                Some(value) if value == "--specials" => true,
+                Some(_) => return Err(usage.into()),
+            };
+            let bytes = bounded_read(io::stdin(), MAX_INPUT)?;
+            let view = tokenizer
+                .inspect_text(&bytes, route)
+                .map_err(|e| format!("{e:?}"))?;
+            serde_json::to_vec(&view).map_err(|e| e.to_string())
         }
         Some("batch") => {
             let raw = bounded_read(io::stdin(), 2 * 1024 * 1024)?;

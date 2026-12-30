@@ -5,7 +5,9 @@ mod bpe;
 pub use batch::{MAX_BATCH_BYTES, MAX_RECORDS};
 mod stream;
 pub use stream::Stream;
+mod text;
 mod unigram;
+pub use text::{TextToken, TextView};
 mod wire;
 pub use wire::{Algorithm, Vocabulary};
 
@@ -21,6 +23,7 @@ pub enum Error {
     Integrity,
     Schema,
     Policy,
+    Unicode,
     Derivation,
     Budget,
     InvalidId,

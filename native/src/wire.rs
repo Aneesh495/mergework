@@ -6,7 +6,7 @@ use std::collections::HashSet;
 const HEADER: usize = 10;
 const TRAILER: usize = 32;
 const MAX_WIRE: usize = 16 * 1024 * 1024;
-const SPECIALS: [&str; 4] = ["<pad>", "<bos>", "<eos>", "<mask>"];
+pub(crate) const SPECIALS: [&str; 4] = ["<pad>", "<bos>", "<eos>", "<mask>"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

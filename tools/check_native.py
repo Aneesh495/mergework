@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from random import Random
 
-from mergework import audit, encode
+from mergework import audit, encode, interop, text
 from mergework.files import require
 from mergework.vocab import Vocab
 from mergework.corpus import collect
@@ -25,6 +25,27 @@ def invoke(operation, path, data=b"", reject=False, extra=()):
     return result.stdout
 
 
+def check_text(file, vocab):
+    samples = ["", "A<eos>B<mask>", "e\u0301𐐀", "नमस्ते", "👩🏾‍💻", "🇫🇷", "가", "a\r\nb",
+               "क्‍ष", "क्", "a\u0327\u0301", "e\u0301 <pad> こ", "<bos><mask><eos>"]
+    checked = 0
+    for value in samples:
+        for route in (False, True):
+            extra = ("--specials",) if route else ()
+            actual = json.loads(invoke("text", file, value.encode(), extra=extra))
+            expected = text.inspect(vocab, value, route=route)
+            expected.pop("trace")
+            for token in expected["tokens"]:
+                token.pop("hex")
+            require(actual == json.loads(json.dumps(expected)), "text projection mismatch")
+            checked += 1
+    for invalid in (b"\x80", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xe2\x82"):
+        invoke("text", file, invalid, reject=True)
+    if vocab.policy == "nfc":
+        invoke("text", file, ("\u0344" * 100000).encode(), reject=True)
+    return checked
+
+
 def verify():
     train, held = plan.shards()
     corpus = collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, plan.NEW)])
@@ -33,7 +54,7 @@ def verify():
     cases = [b"", b"aaaaaaa", bytes(range(256)), b"\xed\xa0\x80", b"\x00\xff"]
     cases += [rand.randbytes(rand.randint(1, 512)) for _ in range(96)]
     cases += plan.flatten(held)
-    total = 0
+    total = text_cases = hf_cases = 0
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp)/"vocab"
         for vocab in vocabs:
@@ -42,6 +63,8 @@ def verify():
             info = json.loads(invoke("info", file))
             require(info == dict(algorithm=vocab.algorithm, policy=vocab.policy,
                                  size=len(vocab.pieces), vocab=vocab.fingerprint), "native ABI")
+            text_cases += check_text(file, vocab)
+            hf = interop.runtime(interop.export_bpe(vocab)) if vocab.algorithm == "bpe" else None
             all_paths = []
             for raw in cases:
                 result = invoke("encode", file, raw)
@@ -49,6 +72,9 @@ def verify():
                 all_paths.append(path)
                 require(path == audit.replay(vocab, raw) == encode.encode(vocab, raw), "native path")
                 require(invoke("decode", file, result) == raw, "native roundtrip")
+                if hf:
+                    require(hf.encode(raw.decode("latin1")).ids == path, "HF path")
+                    hf_cases += 1
                 total += 1
             batch = json.dumps([raw.hex() for raw in cases]).encode()
             require(json.loads(invoke("batch", file, batch)) == all_paths, "native batch mismatch")
@@ -69,7 +95,13 @@ def verify():
             for invalid in (wire[:-1], wire+b"x", b"invalid", wire[:9]+b"x"+wire[10:]):
                 file.write_bytes(invalid)
                 invoke("info", file, reject=True)
-    print(json.dumps(dict(native_roundtrips=total, vocabularies=len(vocabs))))
+    nfc = Vocab("bpe", vocabs[0].pieces, vocabs[0].merges, policy="nfc")
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp)/"nfc"
+        file.write_bytes(nfc.pack())
+        text_cases += check_text(file, nfc)
+    print(json.dumps(dict(native_roundtrips=total, vocabularies=len(vocabs),
+                          text_cases=text_cases, hf_cases=hf_cases)))
 
 
 if __name__ == "__main__":
