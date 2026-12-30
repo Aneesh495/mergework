@@ -117,6 +117,15 @@ def migration(files, report, old, new, train, test):
                 [r.hex() for r in plan.flatten(raw)], "split changed")
         if initial:
             require(bundle["model"] == files["expanded.model"].hex(), "checkpoint extraction")
+    pruned = fields(parse(files["pruned.json"]), "version vocab source budget used rows retained")
+    original = parse(files["old.train"])["rows"]
+    paths = {r["bytes"]:r["ids"] for r in original}
+    require(pruned["vocab"] == old.fingerprint and pruned["version"] == 1 and
+            pruned["budget"] == 4096 and pruned["source"] == plan.sha(files["old.train"]) and
+            pruned["rows"] == [r["bytes"] for r in original], "pruning provenance")
+    retained = pruned["retained"]
+    require(0 < len(retained) < len(paths) and all(paths[k] == val for k,val in retained.items()) and
+            pruned["used"] == sum(len(canonical(p)) for p in retained.values()) <= 4096, "pruned paths")
     incompatible = parse(files["incompatible.json"])
     audit.check_bundle(old, Vocab.unpack(files["unigram.mw"]), files["old.test"], incompatible, trusted)
     require(incompatible["receipt"]["mode"] == "reencode" and report["refused"]["error"] ==
@@ -219,7 +228,7 @@ def verify(path):
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
-                "cold.model inspector.png stream.json".split())
+                "cold.model inspector.png stream.json pruned.json".split())
     names.update(normalization.FILES)
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}

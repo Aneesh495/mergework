@@ -84,6 +84,9 @@ def experiment(out, scratch, train, test):
         path = scratch/name
         path.write_bytes(b"\n".join(plan.flatten(rows))+b"\n")
         cli("cache", old, path, out/("old."+name))
+    cli("prune", old, old_train, out/"pruned.json", "--budget", 4096)
+    cli("restore", old, out/"pruned.json", scratch/"restored")
+    require((scratch/"restored").read_bytes() == old_train.read_bytes(), "prune replay mismatch")
     flags = ["--steps", plan.STEPS, "--seed", plan.SEED]
     logs = {}
     first = out/"initial.model"
