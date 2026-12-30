@@ -33,6 +33,9 @@ def training(args):
                                  Budget(args.size, args.tokens, args.repairs, args.embedding_bytes))
         write(args.output, vocab.pack())
         return dict(report, vocab=vocab.fingerprint)
+    if args.state:
+        require(Path(args.state).resolve() != Path(args.output).resolve(), "state and output overlap")
+        require(not Path(args.output).exists(), "output already exists")
     if args.algorithm == "unigram":
         require(not any([args.base, args.state, args.stop, args.resume]), "unigram fits from scratch")
         vocab = unigram(corpus, args.size)

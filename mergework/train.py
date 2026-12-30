@@ -59,6 +59,9 @@ def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None):
     bounded((size - len(base.pieces)) * corpus.size, 0, 32000000)
     config = dict(version=1, corpus=corpus.fingerprint, size=size, base=base.fingerprint)
     require(not restart or state, "resume needs a checkpoint")
+    if state and not restart:
+        from pathlib import Path
+        require(not Path(state).exists(), "state already exists, use --resume", "resume")
     vocab = resume(state, config, base) if restart else base
     if stop is not None:
         bounded(stop, len(vocab.pieces), size)

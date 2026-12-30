@@ -7,9 +7,12 @@ from pathlib import Path
 import re
 import sys
 
-from mergework import audit
+from mergework import audit, model
 from mergework.files import canonical, fields, parse, read, require
 from mergework.vocab import Vocab
+from mergework.corpus import collect
+from mergework.train import bpe
+from mergework.unigram import unigram
 from . import plan, probes, replay
 
 
@@ -43,6 +46,11 @@ def training(report, vocabs, train):
         require(record == dict(vocab=vocabs[name].fingerprint, size=size, records=len(rows),
                                bytes=sum(map(len, rows)), corpus=plan.sha(stream)), "training identity")
         require(len(vocabs[name].pieces) == size, "vocabulary size")
+    before, after = [collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, mix)])
+                     for mix in (plan.OLD, plan.NEW)]
+    old = bpe(before, plan.SIZES[0])
+    require(old == vocabs["old"] and bpe(after, plan.SIZES[1], base=old) == vocabs["new"] and
+            unigram(after, plan.SIZES[2]) == vocabs["unigram"], "training replay")
     require(report["full"] == report["new"] == report["split"] and
             report["pause"]["status"] == "paused" and report["wrong"]["error"] == "resume",
             "restart evidence")
@@ -61,6 +69,10 @@ def migration(files, report, old, new, train, test):
                 [r.hex() for r in plan.flatten(raw)], "split changed")
         if initial:
             require(bundle["model"] == files["expanded.model"].hex(), "checkpoint extraction")
+    incompatible = parse(files["incompatible.json"])
+    audit.check_bundle(old, Vocab.unpack(files["unigram.mw"]), files["old.test"], incompatible, trusted)
+    require(incompatible["receipt"]["mode"] == "reencode" and report["refused"]["error"] ==
+            "incompatible", "unsafe remap status")
     witness = report["witness"]
     require(witness in [r.hex() for r in plan.flatten(train)] and report["denied"]["error"] ==
             "incompatible" and report["diff"]["paths"], "missing failure")
@@ -91,6 +103,16 @@ def migration(files, report, old, new, train, test):
         steps = plan.STEPS * (1 if name == "initial" else 2)
         require(log["steps"] == steps and len(log["losses"]) == plan.STEPS * (2 if name == "cold" else 1) and
                 all(math.isfinite(n) and n >= 0 for n in log["losses"]), "training steps")
+    for name, vocab, source, dataset in (("initial", old, None, "old"), ("old", old, "initial", "old"),
+                                         ("warm", new, "expanded", "new"), ("cold", new, None, "new")):
+        w, start = model.unpack(vocab, files[source+".model"]) if source else (model.init(vocab, plan.SEED), 0)
+        rows = parse(files[dataset+".train"])["rows"]
+        log = report["logs"][name]
+        actual = model.fit(w, rows, len(log["losses"]))
+        require(all(math.isclose(a,b,rel_tol=1e-9) for a,b in zip(actual, log["losses"])), "optimizer replay")
+        stored, steps = model.unpack(vocab, files[name+".model"])
+        require(steps == start+len(actual) and all(abs(w[k]-stored[k]).max() < 1e-8 for k in w),
+                "checkpoint replay")
     for result in report["models"]:
         tag = result["tag"]
         prefix = "old" if tag == "old" else "new"
@@ -118,7 +140,7 @@ def controls(report, files, vocabs, test):
            lambda value: metrics({"new": vocabs["new"]}, {"new": {"en": value}}, {"en": test["en"]}))
     exp = report["experiment"]
     diff = exp["diff"]
-    reject("boundary", dict(diff, removed=[]), lambda d: audit.check_diff(
+    reject("boundary", dict(diff, removed=diff["removed"]+[0]), lambda d: audit.check_diff(
         vocabs["old"], vocabs["new"], bytes.fromhex(exp["witness"]), d, True))
     result = exp["models"][1]
     rows = parse(files["new.test"])["rows"]
@@ -128,7 +150,7 @@ def controls(report, files, vocabs, test):
         reject(key, dict(result, evaluation=evaluation), lambda r: replay.check_model(
             vocabs["new"], files["warm.model"], r, rows, plan.STEPS*2))
     generated = list(result["generated"])
-    generated[0] = dict(generated[0], bytes="00")
+    generated[0] = dict(generated[0], bytes=generated[0]["bytes"]+"00")
     reject("generation", dict(result, generated=generated), lambda r: replay.check_model(
         vocabs["new"], files["warm.model"], r, rows, plan.STEPS*2))
     return checks
@@ -138,14 +160,14 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts")
+           "training fuzz metrics limits experiment browser artifacts restart")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
     require(report["seed"] == plan.SEED and report["steps"] == plan.STEPS and
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw public.bin old.train old.test new.train new.test "
-                "bundle.json test.json initial.model expanded.model old.model warm.model "
+                "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
                 "cold.model inspector.png".split())
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}
@@ -156,6 +178,8 @@ def verify(path):
     training(report["training"], vocabs, train)
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
+    require(report["restart"] == dict(path=report["experiment"]["diff"]["new"],
+                                      decoded=dict(hex=report["experiment"]["witness"])), "restart")
     require(report["fuzz"] == probes.fuzz(*vocabs.values()), "fuzz counters")
     limits = report["limits"]
     require(limits["errors"] == {"short":"invalid", "trailing":"invalid", "checksum":"invalid",

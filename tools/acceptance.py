@@ -83,6 +83,11 @@ def experiment(out, scratch, train, test):
     (out/"new.train").write_bytes(canonical(bundle["cache"]))
     (out/"expanded.model").write_bytes(bytes.fromhex(bundle["model"]))
     cli("migrate", old, new, old_test, out/"test.json", "--key", private)
+    incompatible = ["migrate", old, out/"unigram.mw", old_test, out/"incompatible.json"]
+    refused = cli(*incompatible, reject=True)
+    require(refused["error"] == "incompatible", "unsafe remap accepted")
+    cli(*incompatible, "--mode", "reencode", "--key", private)
+    cli("audit", old, out/"unigram.mw", old_test, out/"incompatible.json", out/"public.bin")
     (out/"new.test").write_bytes(canonical(json.loads((out/"test.json").read_bytes())["cache"]))
     for name, source, options in (("bundle", old_train, ["--checkpoint", first]), ("test", old_test, [])):
         cli("audit", old, new, source, out/(name+".json"), out/"public.bin", *options)
@@ -103,7 +108,7 @@ def experiment(out, scratch, train, test):
     diff = cli("diff", old, new, witness)
     text = bytes.fromhex(witness).decode()
     spans = [cli("encode", vocab, "--text", text) for vocab in (old, new)]
-    return dict(logs=logs, models=compatible, denied=denied, witness=witness, diff=diff, spans=spans)
+    return dict(logs=logs, models=compatible, denied=denied, witness=witness, diff=diff, spans=spans, refused=refused)
 
 
 def run(out):
@@ -128,6 +133,9 @@ def run(out):
                                       (test | plan.SYNTHETIC).items()} for name, v in vocabs.items()}
         report["limits"] = probes.limits(vocabs["new"])
         report["experiment"] = experiment(staging, scratch, train, test)
+        restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
+        report["restart"] = dict(path=restart["ids"], decoded=cli("decode", staging/"new.mw", *restart["ids"]))
+        require(report["restart"]["decoded"]["hex"] == report["experiment"]["witness"], "restart decode")
         text = bytes.fromhex(report["experiment"]["witness"]).decode()
         report["browser"] = browser.check(vocabs["old"], vocabs["new"], text, staging/"inspector.png")
         report["artifacts"] = {p.name: plan.sha(p.read_bytes()) for p in staging.iterdir()}
