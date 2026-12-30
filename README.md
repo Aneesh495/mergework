@@ -36,17 +36,29 @@ $mw migrate "$d/a" "$d/u" "$d/input" "$d/rebuilt" --mode reencode
 
 The bundle contains the target cache, the expanded checkpoint as hex and a receipt. Pass `--key` with a 32-byte Ed25519 private key to sign. Verify with `audit` using the trusted public key and original checkpoint. See the [operator walkthrough](docs/operations.md).
 
+## Inspect the change
+
+```sh
+$mw drift "$d/a" "$d/b" corpus/ja.txt
+$mw cache "$d/a" corpus/ja.txt "$d/annotated" --text
+$mw prune "$d/a" "$d/input" "$d/pruned" --budget 1024
+$mw restore "$d/a" "$d/pruned" "$d/restored"
+cmp "$d/input" "$d/restored"
+```
+
+Use `--policy nfc` for strict UTF-8 training. A text cache retains original bytes and normalized offsets. The byte profile accepts arbitrary bytes even for an NFC vocabulary. See [migration workflows](docs/migrations.md).
+
 ## Experiment
 
-The fixed protocol fits on 1,536 CLDR annotation records and evaluates on 512 held-out records across eight languages. The update adds 64 entries to a 320-entry BPE vocabulary and shifts the language mix. A causal Transformer trains for 3,072 steps per arm, including the initial checkpoint. Compare held-out bits per byte, including the cost of the end token. The [release notes](https://github.com/Aneesh495/mergework/releases/tag/v0.1.0-preview.1) give the measured results and the [corpus notice](corpus/README.md) describes the data.
+The fixed protocol fits on 1,536 CLDR annotation records and evaluates on 512 held-out records across eight languages. The update adds 64 entries to a 320-entry BPE vocabulary and shifts the language mix. A causal Transformer trains for 3,072 steps per arm, including the initial checkpoint. Compare held-out bits per byte, including the cost of the end token. The [release notes](https://github.com/Aneesh495/mergework/releases) give the measured results and the [corpus notice](corpus/README.md) describes the data.
 
 ```sh
 make acceptance
 make verify
 ```
 
-Acceptance uses Chrome on macOS or the browser specified by `MERGEWORK_CHROME`. The verifier checks source and input hashes, replays the training and generations, checks both signed migrations and rejects five changed records. The run needs a fresh `.local/evidence` directory. To check downloaded evidence, extract `evidence.tar.gz` and run `.venv/bin/python -m tools.verify evidence` from the matching checkout.
+Acceptance uses Chrome on macOS or the browser specified by `MERGEWORK_CHROME`. The verifier checks source and input hashes, replays the training and generations, checks signed migrations and rejects seven changed records. The run needs a fresh `.local/evidence` directory. To check downloaded evidence, extract `evidence.tar.gz` and run `.venv/bin/python -m tools.verify evidence` from the matching checkout.
 
 [Data contracts](docs/contracts.md) · [Operator guide](docs/operations.md) · [Methods and limits](docs/methods.md) · [Decisions](docs/decisions.md) · [Diagrams](docs/diagrams.md)
 
-This preview covers bounded local experiments on short labels and synthetic fixtures. It leaves the flagship source and history thresholds open. The model is small enough to inspect, with a single seed and one attention block. The data license is Unicode-3.0. The code is MIT.
+This preview covers bounded local experiments on short labels and synthetic fixtures. It leaves the flagship source and history thresholds open. The model has one attention block. The campaign uses three seeds, a same-size vocabulary control and separate locale and code transfer sets. The data license is Unicode-3.0. The code is MIT.
