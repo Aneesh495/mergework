@@ -1,0 +1,99 @@
+"""Reproducible fuzz cases, adversarial limits and contrastive timing."""
+from collections import Counter
+from random import Random
+import resource
+import sys
+from time import perf_counter_ns
+
+from mergework import interop
+from mergework.encode import Stream, decode, encode, reference
+from mergework.files import Error, canonical, digest, require
+from mergework.text import TextDecoder, inspect
+from mergework.vocab import Vocab
+from .plan import ADVERSARIAL, SEED
+
+
+def peak():
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+
+
+def fuzz(old, new, unigram):
+    rng = Random(SEED)
+    hf = interop.runtime(interop.export_bpe(new))
+    cases = [bytes(range(256)), b"", b"\xff\xc0\x80", b"\xed\xa0\x80", b"\xf0\x9f"]
+    cases += [rng.randbytes(rng.randrange(512)) for _ in range(2048)]
+    cases += [("aéनमस्ते👩🏾‍💻e\u0301𐐀" * n).encode() for n in range(1, 64)]
+    totals = Counter()
+    for raw in cases:
+        for vocab in (old, new, unigram):
+            ids = encode(vocab, raw)
+            require(decode(vocab, ids) == raw, "roundtrip")
+            if vocab.algorithm == "bpe":
+                require(reference(vocab, raw) == ids, "rank oracle")
+                stream = Stream(vocab)
+                got = []
+                for start in range(0, len(raw), 7):
+                    got.extend(stream.feed(raw[start:start+7]))
+                require(got + stream.feed(b"", final=True) == ids, "chunk mismatch")
+            totals["roundtrips"] += 1
+        path = hf.encode(raw.decode("latin1"))
+        require(path.ids == encode(new, raw) and hf.decode(path.ids).encode("latin1") == raw, "HF path")
+        totals["interop"] += 1
+        try:
+            text = raw.decode()
+        except UnicodeDecodeError:
+            try:
+                TextDecoder(new).feed(encode(new, raw), final=True)
+            except Error as exc:
+                require(exc.code == "unicode", "wrong error")
+                totals["invalid_utf8"] += 1
+                continue
+            raise ValueError("invalid UTF-8 accepted")
+        decoder = TextDecoder(new)
+        got = "".join(decoder.feed([i]) for i in encode(new, raw)) + decoder.feed([], final=True)
+        result = inspect(new, text)
+        require(got == text and result["ids"] == path.ids, "text path")
+        totals["valid_utf8"] += 1
+    return dict(totals)
+
+
+def rejected(fn):
+    try:
+        fn()
+    except Error as exc:
+        return exc.code
+    raise ValueError("invalid artifact accepted")
+
+
+def limits(vocab):
+    wire = vocab.pack()
+    errors = {"short": rejected(lambda: Vocab.unpack(wire[:9])),
+              "trailing": rejected(lambda: Vocab.unpack(wire+b"x")),
+              "checksum": rejected(lambda: Vocab.unpack(wire[:-1]+bytes([wire[-1]^1]))),
+              "oversized": rejected(lambda: encode(vocab, b"x"*262145)),
+              "surrogate": rejected(lambda: inspect(vocab, "\ud800")),
+              "special": rejected(lambda: decode(vocab, [256]))}
+    results = {}
+    for name, raw in ADVERSARIAL.items():
+        start = perf_counter_ns()
+        ids = encode(vocab, raw)
+        elapsed = perf_counter_ns() - start
+        require(decode(vocab, ids) == raw, "stress roundtrip")
+        results[name] = dict(bytes=len(raw), tokens=len(ids), ids=digest(canonical(ids)),
+                             elapsed_ns=elapsed, rss=peak())
+    return dict(errors=errors, results=results)
+
+
+def metrics(vocab, rows):
+    results, elapsed = [], []
+    for raw in rows:
+        start = perf_counter_ns()
+        ids = encode(vocab, raw)
+        elapsed.append(perf_counter_ns() - start)
+        require(decode(vocab, ids) == raw, "metric roundtrip")
+        results.append(ids)
+    counts = Counter(i for ids in results for i in ids)
+    size, total = sum(map(len, rows)), sum(counts.values())
+    rare = sum(n for n in counts.values() if n == 1)
+    return dict(records=len(rows), bytes=size, tokens=total, rare=rare, rare_rate=rare/total,
+                bytes_per_token=size/total, times_ns=elapsed, paths=results, rss=peak())

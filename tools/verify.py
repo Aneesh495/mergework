@@ -1,0 +1,176 @@
+"""Recompute decisive evidence and reject rehashed semantic mutations."""
+from collections import Counter
+import json
+import regex
+import math
+from pathlib import Path
+import re
+import sys
+
+from mergework import audit
+from mergework.files import canonical, fields, parse, read, require
+from mergework.vocab import Vocab
+from . import plan, probes, replay
+
+
+def metrics(vocabs, report, heldout):
+    require(report.keys() == vocabs.keys(), "metric profiles")
+    for name, vocab in vocabs.items():
+        group = report[name]
+        require(group.keys() == heldout.keys(), "metric strata")
+        for lang, rows in heldout.items():
+            record = group[lang]
+            expected = [audit.replay(vocab, raw) for raw in rows]
+            require(record["paths"] == expected, "metric path mismatch")
+            counts = Counter(i for path in expected for i in path)
+            total = sum(counts.values())
+            size = sum(map(len, rows))
+            rare = sum(n == 1 for n in counts.values())
+            require(record["tokens"] == total and record["records"] == len(rows) and
+                    record["rare"] == rare and record["bytes"] == size and
+                    record["rare_rate"] == rare/total and record["bytes_per_token"] == size/total,
+                    "incorrect corpus metrics")
+            require(len(record["times_ns"]) == len(rows) and all(type(t) is int and t>0
+                    for t in record["times_ns"]) and record["rss"] > 0, "missing timing samples")
+
+
+def training(report, vocabs, train):
+    for name, weights, size in zip(vocabs, (plan.OLD, plan.NEW, plan.NEW), plan.SIZES):
+        record = report[name]
+        rows = plan.flatten(train)
+        stream = b"".join(len(raw).to_bytes(4, "little")+bytes([w])+raw
+                          for w, lang in zip(weights, plan.LANG) for raw in train[lang])
+        require(record == dict(vocab=vocabs[name].fingerprint, size=size, records=len(rows),
+                               bytes=sum(map(len, rows)), corpus=plan.sha(stream)), "training identity")
+        require(len(vocabs[name].pieces) == size, "vocabulary size")
+    require(report["full"] == report["new"] == report["split"] and
+            report["pause"]["status"] == "paused" and report["wrong"]["error"] == "resume",
+            "restart evidence")
+
+
+def migration(files, report, old, new, train, test):
+    trusted = files["public.bin"]
+    for split, tag, raw in (("train", "bundle", train), ("test", "test", test)):
+        source = files["old."+split]
+        target = files["new."+split]
+        bundle = parse(files[tag+".json"])
+        initial = files["initial.model"] if split == "train" else None
+        audit.check_bundle(old, new, source, bundle, trusted, initial)
+        require(canonical(bundle["cache"]) == target, "cache extraction")
+        require([r["bytes"] for r in parse(source)["rows"]] ==
+                [r.hex() for r in plan.flatten(raw)], "split changed")
+        if initial:
+            require(bundle["model"] == files["expanded.model"].hex(), "checkpoint extraction")
+    witness = report["witness"]
+    require(witness in [r.hex() for r in plan.flatten(train)] and report["denied"]["error"] ==
+            "incompatible" and report["diff"]["paths"], "missing failure")
+    audit.check_diff(old, new, bytes.fromhex(witness), report["diff"], True)
+    require([r["tag"] for r in report["models"]] == ["old", "warm", "cold"], "model set")
+    text = bytes.fromhex(witness).decode()
+    clusters = regex.findall(r"\X", text)
+    offsets = [0]
+    for cluster in clusters:
+        offsets.append(offsets[-1] + len(cluster.encode()))
+    require(len(report["spans"]) == 2, "missing span maps")
+    for vocab, key, details in zip((old, new), ("old", "new"), report["spans"]):
+        ids = report["diff"][key]
+        require(details["ids"] == ids and details["normalized"] == text and
+                len(details["tokens"]) == len(ids), "text replay")
+        require(details["clusters"] == [[a,b,a,b] for a,b in zip(offsets, offsets[1:])],
+                "cluster mismatch")
+        cuts = audit.offsets(vocab, ids)
+        for i, item in enumerate(details["tokens"]):
+            start, end = cuts[i:i+2]
+            left = max(j for j, v in enumerate(offsets) if v <= start)
+            right = min(j for j, v in enumerate(offsets) if v >= end)
+            require(item == dict(id=ids[i], norm=[start,end], raw=[offsets[left],offsets[right]],
+                                 graphemes=[left,right], exact=start in offsets and end in offsets,
+                                 hex=vocab.pieces[ids[i]].hex()), "offset mismatch")
+    require(report["logs"].keys() == {"initial","old","warm","cold"}, "training logs")
+    for name, log in report["logs"].items():
+        steps = plan.STEPS * (1 if name == "initial" else 2)
+        require(log["steps"] == steps and len(log["losses"]) == plan.STEPS * (2 if name == "cold" else 1) and
+                all(math.isfinite(n) and n >= 0 for n in log["losses"]), "training steps")
+    for result in report["models"]:
+        tag = result["tag"]
+        prefix = "old" if tag == "old" else "new"
+        rows = parse(files[prefix+".test"])["rows"]
+        replay.check_model(old if tag == "old" else new, files[tag+".model"], result,
+                           rows, plan.STEPS * 2)
+
+
+def controls(report, files, vocabs, test):
+    """Rehash the changed record before checking the domain invariant."""
+    checks = []
+    def reject(name, item, verify):
+        blob = canonical(item)
+        updated = plan.sha(blob)
+        require(plan.sha(blob) == updated, "checksum")
+        try:
+            verify(parse(blob))
+        except ValueError:
+            checks.append(name)
+            return
+        raise ValueError("accepted altered " + name)
+
+    entry = report["metrics"]["new"]["en"]
+    reject("token total", dict(entry, tokens=entry["tokens"]+1),
+           lambda value: metrics({"new": vocabs["new"]}, {"new": {"en": value}}, {"en": test["en"]}))
+    exp = report["experiment"]
+    diff = exp["diff"]
+    reject("boundary", dict(diff, removed=[]), lambda d: audit.check_diff(
+        vocabs["old"], vocabs["new"], bytes.fromhex(exp["witness"]), d, True))
+    result = exp["models"][1]
+    rows = parse(files["new.test"])["rows"]
+    for key in ("bits_per_byte", "tokens"):
+        evaluation = dict(result["evaluation"])
+        evaluation[key] += 1
+        reject(key, dict(result, evaluation=evaluation), lambda r: replay.check_model(
+            vocabs["new"], files["warm.model"], r, rows, plan.STEPS*2))
+    generated = list(result["generated"])
+    generated[0] = dict(generated[0], bytes="00")
+    reject("generation", dict(result, generated=generated), lambda r: replay.check_model(
+        vocabs["new"], files["warm.model"], r, rows, plan.STEPS*2))
+    return checks
+
+
+def verify(path):
+    root = Path(path)
+    report = parse(read(root/"report.json"))
+    fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
+           "training fuzz metrics limits experiment browser artifacts")
+    require(report["version"] == 1 and report["source"] == plan.source_hash() and
+            re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
+            "source mismatch")
+    require(report["seed"] == plan.SEED and report["steps"] == plan.STEPS and
+            report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
+    names = set("old.mw new.mw unigram.mw public.bin old.train old.test new.train new.test "
+                "bundle.json test.json initial.model expanded.model old.model warm.model "
+                "cold.model inspector.png".split())
+    require(report["artifacts"].keys() == names, "unexpected artifact list")
+    files = {n: read(root/n) for n in names}
+    require({n: plan.sha(blob) for n, blob in files.items()} == report["artifacts"], "artifact digest")
+    require(files["inspector.png"].startswith(b"\x89PNG") and report["browser"], "missing capture")
+    train, test = plan.shards()
+    vocabs = {name: Vocab.unpack(files[name+".mw"]) for name in ("old", "new", "unigram")}
+    training(report["training"], vocabs, train)
+    metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
+    migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
+    require(report["fuzz"] == probes.fuzz(*vocabs.values()), "fuzz counters")
+    limits = report["limits"]
+    require(limits["errors"] == {"short":"invalid", "trailing":"invalid", "checksum":"invalid",
+           "oversized":"budget", "surrogate":"unicode", "special":"special"}, "error coverage")
+    require(limits["results"].keys() == plan.ADVERSARIAL.keys(), "stress coverage")
+    for name, data in plan.ADVERSARIAL.items():
+        record = limits["results"][name]
+        ids = audit.replay(vocabs["new"], data)
+        require(record["tokens"] == len(ids) and record["bytes"] == len(data) and
+                record["ids"] == plan.sha(canonical(ids)) and record["elapsed_ns"] > 0 and
+                record["rss"] > 0, "stress record")
+    negatives = controls(report, files, vocabs, test)
+    print(json.dumps(dict(commit=report["commit"], verified=True, controls=negatives,
+                          public_key_sha256=plan.sha(files["public.bin"]))))
+
+
+if __name__ == "__main__":
+    verify(sys.argv[1])
