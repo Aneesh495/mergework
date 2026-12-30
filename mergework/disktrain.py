@@ -15,6 +15,7 @@ import time
 
 from . import shards, spool
 from .files import bounded, canonical, digest, fields, parse, read, require, single_writer, write
+from .limits import Guard
 from .vocab import MAX_PIECE, MAX_SIZE, Vocab
 
 MAX_CANDIDATES = 262_144
@@ -174,6 +175,10 @@ def train(manifest, output, options, *, base=None, state=None, resume=False, sto
     def check():
         require(time.monotonic()-start < options.seconds, "trainer time budget exhausted", "budget")
 
+    guard = Guard(output.parent)
+    # Two generations plus the atomic journal and vocabulary publication.
+    reserve = 4 * expected["bytes"] + 10 * expected["records"] + 2 * MAX_JOURNAL
+    guard.check(reserve)
     with single_writer(state or output):
         require(not output.exists(), "output already exists")
         if state:
@@ -190,6 +195,7 @@ def train(manifest, output, options, *, base=None, state=None, resume=False, sto
                           initial_tokens=initial, tokens=rows.tokens, weighted_tokens=rows.weighted,
                           scratch_peak=rows.peak, workers=options.workers, history=history,
                           vocab=vocab.fingerprint)
+            guard.check()
             if not paused:
                 write(output, vocab.pack())
             return result
