@@ -50,10 +50,12 @@ class PairIndex:
         self.pieces.append(piece)
         self.known.add(piece)
         touched = set()
+        saved = 0
         for slot in sorted(self.sites[pair]):
             ids, weight = self.rows[slot]
             updated = replace(ids, pair, rank)
             self.rows[slot] = updated, weight
+            saved += (len(ids) - len(updated)) * weight
             before = Counter(pairwise(ids))
             after = Counter(pairwise(updated))
             for edge in before.keys() | after.keys():
@@ -65,10 +67,14 @@ class PairIndex:
                     self.sites[edge].remove(slot)
                 elif not before[edge]:
                     self.sites[edge].add(slot)
+                if not self.counts[edge]:
+                    del self.counts[edge], self.sites[edge]
                 touched.add(edge)
         for edge in touched:
-            self.push(edge)
+            if edge in self.counts:
+                self.push(edge)
         if len(self.heap) > max(128, 3 * len(self.counts)):
             self.heap.clear()
             for edge in self.counts:
                 self.push(edge)
+        return saved

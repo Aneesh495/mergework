@@ -12,6 +12,11 @@ from mergework.vocab import Vocab
 
 
 class Training(unittest.TestCase):
+    def test_rank_history(self):
+        history = []
+        bpe(collect([(3, [b"aaaaa"])]), 261, history=history)
+        self.assertEqual(history, [dict(rank=260, left=97, right=97, count=12, replacements=6)])
+
     def test_rank_order(self):
         data = collect([(1, [b"ba", b"ab", b"aab", b"bba"])])
         self.assertEqual(bpe(data, 261).merges, ((97, 98),))

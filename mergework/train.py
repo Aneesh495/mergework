@@ -8,20 +8,6 @@ from .files import bounded, canonical, digest, fields, parse, read, require, unh
 from .vocab import BASE, MAX_PIECE, MAX_SIZE, Vocab
 
 
-def select(vocab, rows):
-    counts = Counter()
-    for ids, weight in rows:
-        for pair in pairwise(ids):
-            counts[pair] += weight
-    known = set(vocab.pieces)
-    choices = []
-    for pair, count in counts.items():
-        data = vocab.pieces[pair[0]] + vocab.pieces[pair[1]]
-        if len(data) <= MAX_PIECE and data not in known:
-            choices.append((-count, pair))
-    return min(choices)[1] if choices else None
-
-
 def replace(ids, pair, rank):
     a, b = pair
     result = []
@@ -53,7 +39,7 @@ def resume(path, config, base):
     return vocab
 
 
-def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None):
+def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None, history=None):
     base = base or Vocab("bpe")
     require(base.algorithm == "bpe", "expected BPE base")
     bounded(size, len(base.pieces), MAX_SIZE)
@@ -75,7 +61,11 @@ def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None):
             break
         rank = len(vocab.pieces)
         vocab = vocab.append(*pair)
-        index.merge(pair, rank)
+        occurrences = index.counts[pair]
+        removed = index.merge(pair, rank)
+        if history is not None:
+            history.append(dict(rank=rank, left=pair[0], right=pair[1],
+                                count=occurrences, replacements=removed))
         if state:
             checkpoint(state, config, vocab)
     return vocab

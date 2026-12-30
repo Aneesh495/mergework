@@ -36,15 +36,18 @@ def training(args):
     if args.state:
         require(Path(args.state).resolve() != Path(args.output).resolve(), "state and output overlap")
         require(not Path(args.output).exists(), "output already exists")
+    history = [] if args.history else None
     if args.algorithm == "unigram":
         require(not any([args.base, args.state, args.stop, args.resume]), "unigram fits from scratch")
-        vocab = unigram(corpus, args.size)
+        vocab = unigram(corpus, args.size, history=history)
     else:
         base = load(args.base) if args.base else None
         vocab = bpe(corpus, args.size, base=base, state=args.state,
-                    restart=args.resume, stop=args.stop)
+                    restart=args.resume, stop=args.stop, history=history)
     result = dict(vocab=vocab.fingerprint, size=len(vocab.pieces), records=corpus.records,
                   corpus=corpus.fingerprint, bytes=corpus.size)
+    if history is not None:
+        result["history"] = history
     if args.stop and args.stop < args.size and len(vocab.pieces) == args.stop:
         return dict(result, status="paused")
     write(args.output, vocab.pack())
@@ -138,6 +141,7 @@ def parser():
     p.add_argument("--state")
     p.add_argument("--stop", type=int)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--history", action="store_true")
     p = sub.add_parser("plan")
     p.add_argument("base")
     p.add_argument("output")
