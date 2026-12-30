@@ -35,8 +35,19 @@ def unpack(vocab, data):
     return obj["rows"]
 
 
+def note_action(ranges, index, action):
+    if ranges and ranges[-1]["action"] == action:
+        ranges[-1]["end"] += 1
+    else:
+        ranges.append(dict(start=index, end=index+1, action=action))
+
+
 def migrate(old, new, data, *, mode="repair"):
     require(mode in ("reuse", "repair", "reencode"), "unknown migration mode")
+    obj = parse(data)
+    if type(obj) is dict and obj.get("profile") == "text":
+        from .textcache import migrate_text
+        return migrate_text(old, new, data, mode)
     compatible = continuity(old, new)
     require(compatible or mode == "reencode", "explicit reencode required", "incompatible")
     rows = unpack(old, data)
@@ -47,10 +58,7 @@ def migrate(old, new, data, *, mode="repair"):
         diff = compare(old, new, raw)
         require(mode != "reuse" or diff["reusable"], "stale segment", "incompatible")
         action = "reuse" if mode != "reencode" and diff["reusable"] else "reencode"
-        if ranges and ranges[-1]["action"] == action:
-            ranges[-1]["end"] += 1
-        else:
-            ranges.append(dict(start=index, end=index+1, action=action))
+        note_action(ranges, index, action)
         diffs.append(diff)
         row["ids"] = diff["new"]
     target = canonical(dict(version=1, profile="bytes", vocab=new.fingerprint, rows=rows))

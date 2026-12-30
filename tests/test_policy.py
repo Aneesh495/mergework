@@ -4,7 +4,7 @@ import unittest
 
 from mergework.cli import parser, run
 from mergework.files import Error, canonical, parse
-from mergework import textcache
+from mergework import textcache, cache
 from mergework.vocab import Vocab
 
 
@@ -20,6 +20,17 @@ class Policy(unittest.TestCase):
         obj["rows"][0]["offsets"][0][1] = 2
         with self.assertRaises(Error):
             textcache.unpack(v, canonical(obj))
+
+    def test_cross_policy(self):
+        old, new = Vocab("bpe"), Vocab("bpe", policy="nfc")
+        source = textcache.pack(old, ["e\u0301".encode(), b"stop"])
+        with self.assertRaises(Error):
+            cache.migrate(old, new, source)
+        target, proof = cache.migrate(old, new, source, mode="reencode")
+        self.assertEqual(textcache.unpack(new, target)[0]["normalized"], "é".encode().hex())
+        self.assertTrue(proof["diffs"][0]["normalization_changed"])
+        self.assertIsNone(proof["diffs"][0]["paths"])
+        self.assertFalse(proof["diffs"][1]["normalization_changed"])
 
     def test_training(self):
         with TemporaryDirectory() as root:
