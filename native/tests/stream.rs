@@ -23,7 +23,7 @@ fn vocabulary() -> Tokenizer {
 #[test]
 fn exhaustive_chunking() {
     let tok = vocabulary();
-    for bits in 0..256 {
+    for bits in 0..=255 {
         let raw: Vec<u8> = (0..8).map(|i| b'a' + ((bits >> i) & 1)).collect();
         let expected = tok.encode(&raw).unwrap();
         for split in 0..=raw.len() {
