@@ -7,19 +7,34 @@ from .receipt import verify
 from .vocab import BASE
 
 
+def replay_unigram(vocab, raw):
+    """Store one predecessor per byte. Copying path prefixes costs quadratic space."""
+    total = sum(vocab.weights)
+    candidates = [[] for _ in range(256)]
+    for i, piece in enumerate(vocab.pieces):
+        if piece:
+            candidates[piece[0]].append((i, piece, log(total / vocab.weights[i])))
+    best = [0.] + [float("inf")] * len(raw)
+    previous = [None] * (len(raw) + 1)
+    for start, byte in enumerate(raw):
+        for i, piece, cost in candidates[byte]:
+            if raw.startswith(piece, start):
+                end = start + len(piece)
+                score = best[start] + cost
+                if score < best[end]:
+                    best[end] = score
+                    previous[end] = (start, i)
+    end = len(raw)
+    ids = []
+    while end:
+        end, token = previous[end]
+        ids.append(token)
+    return ids[::-1]
+
+
 def replay(vocab, raw):
     if vocab.algorithm == "unigram":
-        best = [(0., [])] + [(float("inf"), [])] * len(raw)
-        total = sum(vocab.weights)
-        for start, byte in enumerate(raw):
-            for i, piece in enumerate(vocab.pieces):
-                if not piece or piece[0] != byte or not raw.startswith(piece, start):
-                    continue
-                end = start + len(piece)
-                score = best[start][0] + log(total / vocab.weights[i])
-                if score < best[end][0]:
-                    best[end] = score, best[start][1] + [i]
-        return best[-1][1]
+        return replay_unigram(vocab, raw)
     ids = list(raw)
     for i, (left, right) in enumerate(vocab.merges, BASE):
         if left not in ids:
