@@ -12,6 +12,13 @@ from mergework.vocab import Vocab
 
 
 class Training(unittest.TestCase):
+    def test_independent_optimizers(self):
+        from mergework.reference import rank_fit, unigram_fit
+        for inputs in ([b"banana", b"band"], [b"xy", b"yx"], [b"ab", b"aa", b"a"], [b"abc", b"abc"]):
+            corpus = collect([(3, inputs)])
+            self.assertEqual(rank_fit(corpus, 266), bpe(corpus, 266))
+            self.assertEqual(unigram_fit(corpus, 266), unigram(corpus, 266))
+
     def test_rank_history(self):
         history = []
         bpe(collect([(3, [b"aaaaa"])]), 261, history=history)
