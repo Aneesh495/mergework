@@ -1,5 +1,6 @@
 """Byte encoders. Only the ordered rank pipeline accepts arbitrary chunking."""
-from heapq import heappop, heappush
+from heapq import heapify, heappop, heappush
+from collections import defaultdict
 from math import log
 from random import Random
 
@@ -61,7 +62,10 @@ class Stream:
     def __init__(self, vocab):
         require(vocab.algorithm == "bpe", "unigram requires a complete segment")
         self.vocab = vocab
-        self.pending = [None] * len(vocab.merges)
+        self.pending = {}
+        self.starts = defaultdict(list)
+        for i, (left, _) in enumerate(vocab.merges):
+            self.starts[left].append(i)
         self.finished = False
         self.count = 0
 
@@ -71,8 +75,15 @@ class Stream:
         bounded(self.count + len(raw), 0, MAX_INPUT)
         self.count += len(raw)
         ids = list(raw)
-        for index, (a, b) in enumerate(self.vocab.merges):
-            held = self.pending[index]
+        active = set(self.pending)
+        for token in set(ids):
+            active.update(self.starts.get(token, ()))
+        stages = list(active)
+        heapify(stages)
+        while stages:
+            index = heappop(stages)
+            a, b = self.vocab.merges[index]
+            held = self.pending.pop(index, None)
             if held is None and a not in ids:
                 continue
             out = []
@@ -90,7 +101,14 @@ class Stream:
             if final and held is not None:
                 out.append(held)
                 held = None
-            self.pending[index] = held
+            if held is not None:
+                self.pending[index] = held
+            # A held left token can be released even if the chunk was empty.
+            for token in (a, BASE + index):
+                for stage in self.starts.get(token, ()):
+                    if stage > index and stage not in active:
+                        active.add(stage)
+                        heappush(stages, stage)
             ids = out
         self.finished = final
         return ids
