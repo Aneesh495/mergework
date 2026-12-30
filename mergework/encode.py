@@ -1,7 +1,7 @@
 """Byte encoders. Only the ordered rank pipeline accepts arbitrary chunking."""
 from heapq import heapify, heappop, heappush
 from collections import defaultdict
-from math import log
+from math import exp, log
 from random import Random
 
 from .files import MAX_INPUT, bounded, require
@@ -180,12 +180,35 @@ def decode(vocab, ids, *, specials=False):
     return bytes(out)
 
 
+def sample_unigram(vocab, raw, rng):
+    """Draw a path conditional on the entire observed byte string."""
+    from .unigram import logadd
+    graph = list(lattice(vocab, raw))
+    suffix = [float("-inf")] * len(raw) + [0.]
+    for start in reversed(range(len(raw))):
+        for end, _, cost in graph[start]:
+            suffix[start] = logadd(suffix[start], suffix[end] - cost)
+    ids = []
+    start = 0
+    while start < len(raw):
+        draw = rng.random()
+        for end, token, cost in graph[start]:
+            draw -= exp(suffix[end] - cost - suffix[start])
+            if draw <= 0:
+                break
+        ids.append(token)
+        start = end
+    return ids
+
+
 def sample(vocab, raw, seed):
-    """Seeded BPE rank dropout. One decision per rank, independent of chunk order."""
-    require(vocab.algorithm == "bpe", "sampling requires BPE")
+    """Seeded unigram posterior sampling or one BPE dropout decision per rank."""
+    require(type(raw) is bytes, "expected bytes")
     bounded(seed, 0, 2**64-1)
     bounded(len(raw), 0, MAX_INPUT)
     rng = Random(seed)
+    if vocab.algorithm == "unigram":
+        return sample_unigram(vocab, raw, rng)
     ids = list(raw)
     for rank, pair in enumerate(vocab.merges, BASE):
         if rng.randrange(8) == 0:

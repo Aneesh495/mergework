@@ -67,6 +67,14 @@ class Training(unittest.TestCase):
             with self.assertRaisesRegex(Error, "disagree"):
                 bpe(corpus, 264, state=state, restart=True)
 
+    def test_unigram_sampling(self):
+        vocab = unigram(collect([(1, [b"ababab", b"ba", b"ab"])]), 265)
+        raw = b"abababab"
+        paths = [sample(vocab, raw, seed) for seed in range(32)]
+        self.assertEqual(paths, [sample(vocab, raw, seed) for seed in range(32)])
+        self.assertTrue(all(decode(vocab, ids) == raw for ids in paths))
+        self.assertGreater(len(set(map(tuple, paths))), 1)
+
     def test_unigram_resume(self):
         corpus = collect([(1, [b"banana", b"bandana"])])
         with tempfile.TemporaryDirectory() as root:
