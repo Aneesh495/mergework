@@ -84,14 +84,21 @@ def training(report, vocabs, train):
         rows = plan.flatten(train)
         stream = b"".join(len(raw).to_bytes(4, "little")+bytes([w])+raw
                           for w, lang in zip(weights, plan.LANG) for raw in train[lang])
-        require(record == dict(vocab=vocabs[name].fingerprint, size=size, records=len(rows),
+        identity = {k:v for k,v in record.items() if k != "history"}
+        require(identity == dict(vocab=vocabs[name].fingerprint, size=size, records=len(rows),
                                bytes=sum(map(len, rows)), corpus=plan.sha(stream)), "training identity")
         require(len(vocabs[name].pieces) == size, "vocabulary size")
     before, after = [collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, mix)])
                      for mix in (plan.OLD, plan.NEW)]
     old = bpe(before, plan.SIZES[0])
+    history = []
+    fitted = unigram(after, plan.SIZES[2], history=history)
     require(old == vocabs["old"] and bpe(after, plan.SIZES[1], base=old) == vocabs["new"] and
-            unigram(after, plan.SIZES[2]) == vocabs["unigram"], "training replay")
+            fitted == vocabs["unigram"], "training replay")
+    require(report["uni_full"] == report["unigram"] and report["uni_pause"]["status"] == "paused" and
+            len(report["unigram"]["history"]) == 6 and len(report["uni_pause"]["history"]) == 3 and
+            all(math.isclose(a,b,rel_tol=1e-10) for a,b in zip(history, report["unigram"]["history"])) and
+            report["uni_pause"]["history"] == report["unigram"]["history"][:3], "EM resume evidence")
     require(report["full"] == report["new"] == report["split"] and
             report["pause"]["status"] == "paused" and report["wrong"]["error"] == "resume",
             "restart evidence")

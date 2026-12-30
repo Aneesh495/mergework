@@ -54,9 +54,16 @@ def training(out, scratch, train):
             split.append(f"{w}:{half}")
     same = cli("train", scratch/"split", *split, "--size", b, "--base", old)
     require(same == full and new.read_bytes() == (scratch/"split").read_bytes(), "shard layout changed bytes")
-    unigram = cli("train", uni, *after, "--algorithm", "unigram", "--size", c)
+    uni_args = ["--algorithm", "unigram", "--size", c, "--history"]
+    uni_state = scratch/"uni.state"
+    halted = cli("train", uni, *after, *uni_args, "--state", uni_state, "--stop", 3)
+    require(halted["status"] == "paused", "unigram pause")
+    unigram = cli("train", uni, *after, *uni_args, "--state", uni_state, "--resume")
+    uninterrupted = cli("train", scratch/"uninterrupted", *after, *uni_args)
+    require(unigram == uninterrupted and (scratch/"uninterrupted").read_bytes() == uni.read_bytes(),
+            "unigram restart mismatch")
     return dict(old=baseline, new=resumed, unigram=unigram, pause=pause, wrong=wrong,
-                full=full, split=same)
+                full=full, split=same, uni_pause=halted, uni_full=uninterrupted)
 
 
 def experiment(out, scratch, train, test):
