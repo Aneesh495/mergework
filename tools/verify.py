@@ -217,7 +217,7 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources text seeds")
+           "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources text seeds budget_control")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
@@ -245,6 +245,7 @@ def verify(path):
         lineage.audit(vocabs[tag], corpus, files[tag+".signed"], files["public.bin"], parent)
     normalization.verify(files, vocabs["old"], report["text"])
     study.verify_models(files, vocabs["old"], vocabs["new"], report["seeds"])
+    study.verify_budget(files, train, test, vocabs["old"], vocabs["new"], report["budget_control"])
     check_transfer(report["transfer"], vocabs["old"], vocabs["new"])
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)

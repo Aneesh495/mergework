@@ -160,6 +160,7 @@ def run(out):
         report["experiment"] = experiment(staging, scratch, train, test)
         report["text"] = normalization.capture(cli, staging, scratch)
         report["seeds"] = [study.fit(cli, staging, seed) for seed in study.SEEDS]
+        report["budget_control"] = study.matched_budget(cli, staging, scratch, test)
         restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
         report["restart"] = dict(path=restart["ids"], decoded=cli("decode", staging/"new.mw", *restart["ids"]))
         require(report["restart"]["decoded"]["hex"] == report["experiment"]["witness"], "restart decode")

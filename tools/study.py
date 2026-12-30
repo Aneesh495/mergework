@@ -1,12 +1,39 @@
 """Matched model experiments with frozen seeds, weights and order."""
 from . import plan, replay
-from mergework import model
+from mergework import audit, model
+from mergework.corpus import collect
+from mergework.train import bpe
+from mergework.drift import measure
 from mergework.files import parse, require
 from mergework.vocab import Vocab
 
 SEEDS = (73, 509)
 TAGS = ("initial", "old", "expanded", "warm", "cold")
-FILES = tuple(f"{seed}.{tag}.model" for seed in SEEDS for tag in TAGS)
+FILES = tuple(f"{seed}.{tag}.model" for seed in SEEDS for tag in TAGS) + ("control.mw",)
+
+
+def matched_budget(cli, out, scratch, held):
+    source = [f"{w}:{scratch/lang}" for w, lang in zip(plan.OLD, plan.LANG)]
+    cli("train", out/"control.mw", *source, "--base", out/"old.mw", "--size", plan.SIZES[1])
+    control = Vocab.unpack((out/"control.mw").read_bytes())
+    new = Vocab.unpack((out/"new.mw").read_bytes())
+    return {lang: measure(control, new, rows) for lang, rows in held.items()}
+
+
+def verify_budget(files, train, held, old, new, records):
+    data = collect([(w, train[lang]) for w, lang in zip(plan.OLD, plan.LANG)])
+    control = Vocab.unpack(files["control.mw"])
+    require(control == bpe(data, plan.SIZES[1], base=old) and len(control.pieces) == len(new.pieces),
+            "control training or budget")
+    require(records.keys() == held.keys(), "matched budget coverage")
+    for lang, rows in held.items():
+        result = records[lang]
+        before = sum(len(audit.replay(control, raw)) for raw in rows)
+        after = sum(len(audit.replay(new, raw)) for raw in rows)
+        require(result["old"] == control.fingerprint and result["new"] == new.fingerprint and
+                result["append_only"] is False and result["source"]["tokens"] == before and
+                result["target"]["tokens"] == after and result["delta"] == after-before and
+                result["repairs"] == len(rows), "matched budget counts")
 
 
 def fit(cli, out, seed):
