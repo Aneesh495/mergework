@@ -3,6 +3,7 @@ from collections import Counter
 from itertools import pairwise
 
 from .encode import encode, reference
+from .pairs import PairIndex
 from .files import bounded, canonical, digest, fields, parse, read, require, unhex, write
 from .vocab import BASE, MAX_PIECE, MAX_SIZE, Vocab
 
@@ -67,13 +68,14 @@ def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None):
         bounded(stop, len(vocab.pieces), size)
         require(state, "stop needs a checkpoint")
     rows = [(encode(vocab, raw), n) for raw, n in corpus.counts.items()]
+    index = PairIndex(vocab, rows)
     while len(vocab.pieces) < (stop or size):
-        pair = select(vocab, rows)
+        pair = index.best()
         if not pair:
             break
         rank = len(vocab.pieces)
         vocab = vocab.append(*pair)
-        rows = [(replace(ids, pair, rank), n) for ids, n in rows]
+        index.merge(pair, rank)
         if state:
             checkpoint(state, config, vocab)
     return vocab
