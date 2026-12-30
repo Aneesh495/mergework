@@ -5,7 +5,7 @@ import resource
 import sys
 from time import perf_counter_ns
 
-from mergework import interop, reference as optimizer
+from mergework import audit, interop, reference as optimizer
 from mergework.encode import Stream, decode, encode, reference
 from mergework.files import Error, canonical, digest, require
 from mergework.text import TextDecoder, inspect
@@ -34,13 +34,26 @@ def optimizer_oracles():
     return dict(cases=len(seen), digest=digest(canonical(seen)))
 
 
+def unicode_cases(rng):
+    alphabets = ["a", "é", "e\u0301", "👩🏽‍💻", "🇯🇵", "👨‍👧", "नमस्ते", "가", "が", "كِ", "\r\n",
+                 "\u0000", "\u202e", "\u200d", "　", "e\u0327\u0301"]
+    for _ in range(512):
+        parts = [rng.choice(alphabets) for _ in range(rng.randint(1, 32))]
+        yield "".join(parts).encode()
+    for code in [0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff]:
+        yield chr(code).encode()
+
+
 def fuzz(old, new, unigram):
     rng = Random(SEED)
     hf = interop.runtime(interop.export_bpe(new))
     cases = [bytes(range(256)), b"", b"\xff\xc0\x80", b"\xed\xa0\x80", b"\xf0\x9f"]
     cases += [rng.randbytes(rng.randrange(512)) for _ in range(2048)]
     cases += [("aéनमस्ते👩🏾‍💻e\u0301𐐀" * n).encode() for n in range(1, 64)]
+    cases.extend(unicode_cases(rng))
+    cases.extend([b"\x80", b"\xc1\x81", b"\xe0\x9f\xbf", b"\xf4\x90\x80\x80", b"\xf5\x80\x80\x80"])
     totals = Counter()
+    nfc = Vocab("bpe", new.pieces, new.merges, policy="nfc")
     for raw in cases:
         for vocab in (old, new, unigram):
             ids = encode(vocab, raw)
@@ -71,6 +84,13 @@ def fuzz(old, new, unigram):
         result = inspect(new, text)
         require(got == text and result["ids"] == path.ids, "text path")
         totals["valid_utf8"] += 1
+        normalized = inspect(nfc, text)
+        replayed = audit.text_replay(nfc, raw)
+        require(normalized["ids"] == replayed["ids"] and
+                normalized["normalized"].encode().hex() == replayed["normalized"] and
+                canonical(normalized["clusters"]) == canonical(replayed["clusters"]) and
+                [t["norm"] for t in normalized["tokens"]] == replayed["offsets"], "NFC disagreement")
+        totals["normalized"] += 1
     return dict(totals)
 
 
