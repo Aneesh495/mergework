@@ -108,7 +108,7 @@ def migration(files, report, old, new, train, test):
         w, start = model.unpack(vocab, files[source+".model"]) if source else (model.init(vocab, plan.SEED), 0)
         rows = parse(files[dataset+".train"])["rows"]
         log = report["logs"][name]
-        actual = model.fit(w, rows, len(log["losses"]))
+        actual = model.fit(w, rows, len(log["losses"]), start=start)
         require(all(math.isclose(a,b,rel_tol=1e-9) for a,b in zip(actual, log["losses"])), "optimizer replay")
         stored, steps = model.unpack(vocab, files[name+".model"])
         require(steps == start+len(actual) and all(abs(w[k]-stored[k]).max() < 1e-8 for k in w),

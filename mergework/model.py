@@ -109,12 +109,13 @@ def objective(weights, ids, *, train=False):
     return float(loss)
 
 
-def fit(weights, rows, steps):
+def fit(weights, rows, steps, *, start=0):
+    bounded(start, 0, 1000000)
     bounded(steps, 1, 4096)
     require(rows and all(len(r["ids"]) < WIDTH for r in rows), "model context exceeded")
     losses = []
     for step in range(steps):
-        ids = rows[step % len(rows)]["ids"]
+        ids = rows[(start + step) % len(rows)]["ids"]
         losses.append(objective(weights, ids, train=True))
     return losses
 

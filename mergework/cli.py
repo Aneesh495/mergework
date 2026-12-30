@@ -117,7 +117,7 @@ def run(args):
         rows = cache.unpack(vocab, read(args.cache))
         weights, steps = model.unpack(vocab, read(args.checkpoint)) if args.checkpoint else (
             model.init(vocab, args.seed), 0)
-        losses = model.fit(weights, rows, args.steps)
+        losses = model.fit(weights, rows, args.steps, start=steps)
         write(args.output, model.pack(vocab, weights, steps + args.steps))
         return dict(steps=steps + args.steps, losses=losses)
     weights, steps = model.unpack(vocab, read(args.checkpoint))
