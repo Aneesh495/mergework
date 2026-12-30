@@ -5,7 +5,7 @@ import unittest
 
 from mergework.corpus import collect
 from mergework.encode import Stream, decode, encode, reference, sample
-from mergework.files import Error, canonical, parse, digest
+from mergework.files import Error, canonical, parse, digest, single_writer
 from mergework.train import bpe, slow_bpe
 from mergework.unigram import exhaustive, posterior, unigram
 from mergework.vocab import Vocab
@@ -36,6 +36,16 @@ class Training(unittest.TestCase):
                     ids.extend(stream.feed(bytes([byte])))
                 self.assertEqual(ids + stream.feed(b"", final=True), expected)
                 self.assertEqual(decode(vocab, sample(vocab, raw, 3)), raw)
+
+    def test_single_writer(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "state"
+            with single_writer(path):
+                with self.assertRaisesRegex(Error, "writer"):
+                    with single_writer(path):
+                        self.fail("concurrent writer")
+            with single_writer(path):
+                self.assertFalse(path.exists())
 
     def test_restart(self):
         corpus = collect([(2, [b"abababab", b"zebra"])])

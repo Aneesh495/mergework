@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import fcntl
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -66,6 +68,20 @@ def read(path, cap=MAX_FILE):
         data = stream.read(cap + 1)
     require(len(data) <= cap, "file exceeds limit", "budget")
     return data
+
+
+@contextmanager
+def single_writer(path):
+    """Lock the containing directory, which survives checkpoint replacement."""
+    fd = os.open(Path(path).parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Error("busy", "another checkpoint writer owns this directory") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def write(path, data, *, replace=False):

@@ -8,7 +8,7 @@ from . import cache, interop, receipt
 from .corpus import collect, lines
 from .diff import compare
 from .encode import decode, encode, sample
-from .files import MAX_INPUT, canonical, digest, parse, read, require, unhex, write
+from .files import MAX_INPUT, canonical, digest, parse, read, require, single_writer, unhex, write
 from .text import batch, inspect
 from .train import bpe
 from .unigram import unigram
@@ -76,6 +76,9 @@ def migrate(args):
 
 def run(args):
     action = args.action
+    if action == "train" and args.state:
+        with single_writer(args.state):
+            return training(args)
     if action in ("train", "plan"):
         return training(args)
     if action == "migrate":
