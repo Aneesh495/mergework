@@ -112,6 +112,9 @@ def experiment(out, scratch, train, test):
 
 
 def run(out):
+    from mergework.limits import Guard
+    guard = Guard(plan.ROOT)
+    guard.check(256*1024*1024)
     out = Path(out).resolve()
     out.parent.mkdir(exist_ok=True)
     require(not out.exists(), "new output directory required")
@@ -137,12 +140,14 @@ def run(out):
         report["transfer"] = {name: measure(vocabs["old"], vocabs["new"], rows)
                               for name, rows in domains.items()}
         report["limits"] = probes.limits(vocabs["new"])
+        guard.check(128*1024*1024)
         report["experiment"] = experiment(staging, scratch, train, test)
         restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
         report["restart"] = dict(path=restart["ids"], decoded=cli("decode", staging/"new.mw", *restart["ids"]))
         require(report["restart"]["decoded"]["hex"] == report["experiment"]["witness"], "restart decode")
         text = bytes.fromhex(report["experiment"]["witness"]).decode()
         report["browser"] = browser.check(vocabs["old"], vocabs["new"], text, staging/"inspector.png")
+        report["resources"] = guard.check()
         report["artifacts"] = {p.name: plan.sha(p.read_bytes()) for p in staging.iterdir()}
         (staging/"report.json").write_bytes(canonical(report))
         staging.rename(out)

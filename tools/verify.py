@@ -201,10 +201,13 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts restart transfer oracles")
+           "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
+    resources = fields(report["resources"], "project volume reserve elapsed_s")
+    require(0 < resources["project"] <= 5000000000 and 0 < resources["volume"] <= 400000000000 and
+            resources["reserve"] == 0 and 0 < resources["elapsed_s"] < 900, "resource budget")
     require(report["seed"] == plan.SEED and report["steps"] == plan.STEPS and
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw public.bin old.train old.test new.train new.test "
