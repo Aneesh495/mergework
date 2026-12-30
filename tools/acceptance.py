@@ -175,7 +175,9 @@ def run(out):
         report["browser"] = browser.check(vocabs["old"], vocabs["new"], text, staging/"inspector.png")
         report["resources"] = guard.check()
         report["artifacts"] = {p.name: plan.sha(p.read_bytes()) for p in staging.iterdir()}
-        (staging/"report.json").write_bytes(canonical(report))
+        payload = canonical(report)
+        (staging/"report.json").write_bytes(payload)
+        (staging/"report.sha256").write_text(plan.sha(payload)+"\n")
         staging.rename(out)
     print(json.dumps({x["tag"]: x["evaluation"]["bits_per_byte"] for x in report["experiment"]["models"]}))
 

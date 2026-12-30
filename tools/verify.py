@@ -210,6 +210,16 @@ def controls(report, files, vocabs, test):
     generated[0] = dict(generated[0], bytes=generated[0]["bytes"]+"00")
     reject("generation", dict(result, generated=generated), lambda r: replay.check_model(
         vocabs["new"], files["warm.model"], r, rows, plan.STEPS*2))
+    changed = parse(files["pruned.json"])
+    changed["source"] = "0" * 64
+    from mergework.prune import materialize
+    reject("prune provenance", changed, lambda x: materialize(vocabs["old"], canonical(x)))
+    sample = parse(files["stream.json"])
+    sample["ids"][0] += 1
+    def check_stream(row):
+        raw = bytes.fromhex(row["bytes"])
+        require(audit.replay(vocabs["new"], raw) == row["ids"], "wrong streamed IDs")
+    reject("stream path", sample, check_stream)
     return checks
 
 
@@ -218,12 +228,19 @@ def verify(path):
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
            "training fuzz metrics limits experiment browser artifacts restart transfer oracles resources text seeds budget_control")
+    import subprocess
+    head = subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip()
+    require(report["commit"] == head, "evidence revision does not match checkout")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
     resources = fields(report["resources"], "project volume reserve elapsed_s")
     require(0 < resources["project"] <= 5000000000 and 0 < resources["volume"] <= 400000000000 and
             resources["reserve"] == 0 and 0 < resources["elapsed_s"] < 900, "resource budget")
+    import importlib.metadata
+    versions = {name:importlib.metadata.version(name) for name in
+                ("numpy", "regex", "cryptography", "tokenizers", "playwright")}
+    require(report["runtime"] == versions, "runtime versions differ")
     require(report["seed"] == plan.SEED and report["steps"] == plan.STEPS and
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
     names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
@@ -235,6 +252,8 @@ def verify(path):
     require(report["artifacts"].keys() == names, "unexpected artifact list")
     files = {n: read(root/n) for n in names}
     require({n: plan.sha(blob) for n, blob in files.items()} == report["artifacts"], "artifact digest")
+    require((root/"report.sha256").read_text().strip() == plan.sha(read(root/"report.json")),
+            "report checksum")
     require(files["inspector.png"].startswith(b"\x89PNG") and report["browser"], "missing capture")
     train, test = plan.shards()
     vocabs = {name: Vocab.unpack(files[name+".mw"]) for name in ("old", "new", "unigram")}
@@ -285,6 +304,7 @@ def verify(path):
                 record["ids"] == plan.sha(canonical(ids)) and record["elapsed_ns"] > 0 and
                 record["rss"] > 0, "stress record")
     negatives = controls(report, files, vocabs, test)
+    require(len(negatives) >= 5, "negative coverage")
     print(json.dumps(dict(commit=report["commit"], verified=True, controls=negatives,
                           public_key_sha256=plan.sha(files["public.bin"]))))
 
