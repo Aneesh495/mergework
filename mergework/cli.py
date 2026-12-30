@@ -32,6 +32,14 @@ def training(args):
             records = normalized(records, policy)
         shards.append((int(weight), records))
     corpus = collect(shards)
+    if args.action in ("attest", "verify-vocab"):
+        from . import lineage
+        vocab = load(args.vocab)
+        if args.action == "attest":
+            signed = lineage.attest(vocab, corpus, args.size, read(args.key, 32), base)
+            write(args.receipt, signed)
+            return dict(receipt=digest(signed))
+        return lineage.audit(vocab, corpus, read(args.receipt), read(args.public, 32), base)
     if args.action == "plan":
         from .budget import Budget, schedule
         records = lines(args.calibration)
@@ -86,7 +94,7 @@ def run(args):
     if action == "train" and args.state:
         with single_writer(args.state):
             return training(args)
-    if action in ("train", "plan"):
+    if action in ("train", "plan", "attest", "verify-vocab"):
         return training(args)
     if action == "migrate":
         return migrate(args)
@@ -171,6 +179,18 @@ def parser():
     p.add_argument("--resume", action="store_true")
     p.add_argument("--history", action="store_true")
     p.add_argument("--policy", choices=("identity", "nfc"))
+    for name in ("attest", "verify-vocab"):
+        p = sub.add_parser(name)
+        p.add_argument("vocab")
+        p.add_argument("receipt")
+        p.add_argument("shards", nargs="+", metavar="WEIGHT:PATH")
+        p.add_argument("--base")
+        p.add_argument("--policy", choices=("identity", "nfc"))
+        if name == "attest":
+            p.add_argument("--size", type=int, required=True)
+            p.add_argument("--key", required=True)
+        else:
+            p.add_argument("--public", required=True)
     p = sub.add_parser("plan")
     p.add_argument("base")
     p.add_argument("output")
