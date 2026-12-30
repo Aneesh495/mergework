@@ -108,6 +108,11 @@ def run(args):
         write(args.output, v.pack())
         return dict(vocab=v.fingerprint)
     vocab = load(args.vocab)
+    if action == "stream":
+        from .stream import encode_file
+        with single_writer(args.state or args.output):
+            return encode_file(vocab, args.input, args.output, chunk=args.chunk, state=args.state,
+                               restart=args.resume, pause=args.pause)
     if action == "export":
         write(args.output, canonical(interop.export_bpe(vocab)))
         return dict(vocab=vocab.fingerprint)
@@ -215,6 +220,14 @@ def parser():
         if action == "generate":
             p.add_argument("hex")
             p.add_argument("--limit", type=int, default=16)
+    p = sub.add_parser("stream")
+    p.add_argument("vocab")
+    p.add_argument("input")
+    p.add_argument("output")
+    p.add_argument("--chunk", type=int, default=4096)
+    p.add_argument("--state")
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--pause", type=int)
     sub.add_parser("demo").add_argument("directory")
     return cli
 
