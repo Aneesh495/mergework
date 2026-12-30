@@ -101,6 +101,9 @@ def run(args):
     if action == "serve":
         from .server import serve
         return serve(load(args.old), load(args.new), args.port)
+    if action == "transduce":
+        from .transduce import transduce
+        return transduce(load(args.old), load(args.new), args.ids, reencode=args.reencode)
     if action == "diff":
         return compare(load(args.old), load(args.new), unhex(args.hex))
     if action == "import":
@@ -175,11 +178,14 @@ def parser():
     p.add_argument("shards", nargs="+", metavar="WEIGHT:PATH")
     for name in ("size", "tokens", "repairs", "embedding-bytes"):
         p.add_argument("--" + name, type=int, required=True)
-    for action in ("diff", "migrate", "serve", "audit"):
+    for action in ("diff", "migrate", "serve", "audit", "transduce"):
         p = sub.add_parser(action)
         p.add_argument("old")
         p.add_argument("new")
-        if action == "diff":
+        if action == "transduce":
+            p.add_argument("ids", nargs="*", type=int)
+            p.add_argument("--reencode", action="store_true")
+        elif action == "diff":
             p.add_argument("hex")
         elif action == "audit":
             p.add_argument("cache")

@@ -2,6 +2,7 @@ import unittest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from mergework import cache, receipt, interop
+from mergework.transduce import transduce
 from mergework.encode import encode
 from mergework.files import Error, canonical, parse
 from mergework.text import batch, inspect, TextDecoder
@@ -29,6 +30,16 @@ class Contract(unittest.TestCase):
         self.assertEqual(decoder.feed([169], final=True), "é")
         with self.assertRaises(Error):
             TextDecoder(vocab).feed([195], final=True)
+
+    def test_transduce(self):
+        result = transduce(self.old, self.new, [97, 98])
+        self.assertEqual(result["target_offsets"], [0, 2])
+        self.assertEqual(result["diff"]["new"], [260])
+        with self.assertRaises(Error):
+            transduce(self.new, self.old, [260])
+        with self.assertRaises(Error):
+            transduce(self.new, self.old, [97, 98], reencode=True)
+        self.assertEqual(transduce(self.new, self.old, [260], reencode=True)["raw"], "6162")
 
     def test_cache(self):
         data = cache.pack(self.old, [b"a", b"b", b"ab", b"aa", b""])
