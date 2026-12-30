@@ -37,12 +37,28 @@ def shards():
     return train, test
 
 
+def domain_rows():
+    root = DATA/"domain"
+    manifest = json.loads((root/"freeze.json").read_bytes())
+    if manifest["version"] != 1 or sha((root/"PSF-LICENSE").read_bytes()) != manifest["notice"]:
+        raise ValueError("domain freeze mismatch")
+    rows = {}
+    for name, shard in manifest["shards"].items():
+        data = (root/(name+".txt")).read_bytes()
+        items = data.split(b"\n")[:-1]
+        if sha(data) != shard["extracted"] or len(items) != 256:
+            raise ValueError("domain error " + name)
+        rows[name] = items
+    return rows
+
+
 def flatten(shards):
     return [raw for lang in LANG for raw in shards[lang]]
 
 
 def source_hash():
-    paths = [p for d in ("mergework", "tools", "tests", "corpus") for p in (ROOT / d).iterdir()
-             if p.is_file() and p.suffix not in (".pyc", ".DS_Store")]
-    paths.extend(ROOT / f for f in ("requirements.lock", "pyproject.toml", "Makefile", ".python-version"))
+    paths = [p for d in ("mergework", "tools", "tests", "corpus") for p in (ROOT / d).rglob("*")
+             if p.is_file() and p.suffix != ".pyc" and not p.name.startswith(".")]
+    paths.extend(ROOT / f for f in ("requirements.lock", "requirements.in", "pyproject.toml", "Makefile", ".python-version",
+                 ".github/workflows/release.yml", "LICENSE"))
     return {str(p.relative_to(ROOT)): sha(p.read_bytes()) for p in sorted(paths)}

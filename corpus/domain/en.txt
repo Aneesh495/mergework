@@ -1,0 +1,256 @@
+{0} kosaji [JP]
+Kelvin
+Cherokee
+German Mark
+Galapagos Time
+Macedonian denari
+E, M/d/y G – E, M/d/y G
+Bangladesh Summer Time
+US therms
+Runic
+calories [IT]
+Canadian English
+MMMM d, r(U)
+Eleventh Month
+in {0} months
+{0} L
+GHS
+#E0
+Low German
+mpg
+{0} bu
+Georgian Lari
+British thermal units
+To Unicode FCD
+Nepali
+Ethiopic
+Western European Summer Time
+Venezuelan bolívars (1871–2008)
+{0} Friday ago
+Eastern European Summer Time
+Sierra Leonean leone
+New Caledonia Time
+Australian Eastern Daylight Time
+Central Time
+Maltese Pound
+Bavarian
+Natisone dialect
+gal
+Eritrea
+Sranan Tongo
+{0} inch of mercury
+Unified Orthography
+Moksha
+MMMM d
+Paraguayan Guarani
+yMMMd
+Buddhist Calendar
+Central
+Fahrenheit
+Venezuela
+Albanian lekë (1946–1965)
+Guatemalan quetzal
+dots per inch
+Sorting Strength
+GIP
+Mexican Peso
+Samogitian
+Zimbabwean dollar (1980–2008)
+Kutenai
+Hijri (tabular, civil epoch)
+{0} Sa ago
+Ireland
+Caribbean guilders
+Greek Numerals
+Sami, Northern
+MMM d, y – MMM d, y
+{0} megaliters
+Brazilian new cruzeiro (1967–1986)
+T{0}
+Khovd Time
+M/y G – M/y G
+Kosrae Time
+light yrs
+PKR
+WST
+Nepalese Rupee
+Sinhala
+{0} parts per million
+{0}fl oz Im
+{0}cm
+Costa Rican colón
+Sort Ignoring Symbols
+Gregorian Calendar
+Peru Standard Time
+Obolo
+Bosnia-Herzegovina dinar (1992–1994)
+{0} Calorie
++HH:mm;-HH:mm
+liter
+{0} kilowatts
+0 million
+Northern Sami
+Maldivian rufiyaa
+square miles
+Israeli Pound
+quetta{0}
+typographic ems
+Myanmar Language
+Talysh
+{0} microgram
+Bosnia & Herzegovina
+hectoliters
+Korean
+Ngambay
+24 Hour System (0–23)
+{0} wk
+Swazi emalangeni
+Pamaka dialect
+Almaty Standard Time
+Nigeria
+Tai Viet
+Argentine Austral
+{0}‱
+Brazilian reals
+Hawaii-Aleutian Daylight Time
+quarts
+dots
+metric fluid ounces
+{0} ounces
+{0} pounds
+Myanmar kyats
+Türkiye Time
+webers
+in {0} Fridays
+{0} m³
+Grenada
+{0} grays
+Chilcotin
+Hong Kong Summer Time
+Tongan
+acre-feet
+{0} kelvin
+next Tuesday
+St. Pierre & Miquelon
+kibi{0}
+Nag Mundari Digits
+Hijri (tabular, astronomical epoch)
+Nigerian nairas
+{0} lux
+GHz
+fluid ounces
+Guatemalan quetzals
+Magadan Standard Time
+Unspecified Machine Translation
+Haida
+Tajikistan
+French Gold Franc
+{0} lumen
+Falkland Islands pound
+{0} ken [JP]
+in {0} second
+Laotian Kip
+kW-hour
+Nuer
+Oromo
+Somali
+¤ 0T
+Fijian dollars
+{0} hectopascals
+Sardinian
+fl oz
+{0} dpi
+{0} square inches
+Oji-Cree
+{0} items
+Sierra Leonean Leone
+E, MMM d, y – E, MMM d, y G
+millisecs
+Bangla Digits
+{0} dot per inch
+{0} south
+Vietnamese VIQR Keyboard
+TOP
+{0}oz
+Turkey
+Macedonian Denar (1992–1993)
+To Unicode NFC
+Middle English
+hPa
+Djiboutian franc
+Brazil
+fw
+Sri Lanka
+Sudanese dinars (1992–2007)
+Almaty Summer Time
+Icelandic króna (1918–1981)
+Bambara
+{0} petabyte
+Malaysia
+Nabataean
+Cameroon
+New Taiwan Dollar
+Iranian Rial
+Argentine Peso (1983–1985)
+Tahitian
+{0} G
+Khmer
+{0} milliwatt
+Western Digits
+M
+Maba
+M/y – M/y G
+St. Vincent & Grenadines
+Zimbabwean dollars (2008)
+Roman uppercase
+Western Argentina Time
+teslas
+{0} metric cups
+Western European Standard Time
+Arabic-Indic Digits
+Romanian
+Gibraltar
+N’Ko Digits
+{0}mph
+Tunisian Arabic
+Sort Accents/Case/Width
+Elamite
+$
+{0}B
+Swazi Lilangeni
+{0} nanometers
+MMM y
+{0} arcminute
+Armenian Dram
+Windows Keyboard
+{0} T
+Ukrainian hryvnia
+E, M/d
+Old Uyghur
+CLP
+h:mm – h:mm a v
+{0} smi
+{0} per hour
+Cree
+Bahamian Dollar
+Handwriting Input Method
+Hijri, Saudi Arabia sighting
+{0} Tb
+r{0}
+Skolt Sami
+da{0}
+Mexican pesos
+From ASCII
+French Polynesia
+{0} ton
+d – d MMM y
+{0} mo. ago
+metric pints
+00M
+{0} dots
+Sinhala Lith Digits
+Mauritanian Ouguiya (1973–2017)
+in {0} Wed.
+last Wednesday
+Syrian pounds
+ETB

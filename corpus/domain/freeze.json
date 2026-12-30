@@ -1,0 +1,80 @@
+{
+  "cldr": "https://raw.githubusercontent.com/unicode-org/cldr/11299982335beb974c1c63c45265184e759c0f41/",
+  "notice": "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231",
+  "python": "https://raw.githubusercontent.com/python/cpython/df793163d5821791d4e7caf88885a2c11a107986/",
+  "shards": {
+    "ar": {
+      "extracted": "099d9a9afda35d49d960ddc4b4a6e3eaf369a3d8b412ea5db1b69d7c7e8e6cfe",
+      "original": "94b2fea65038e61fa34b9b3efd728ab55e12c77644e61d283e63464ff57e13b7",
+      "records": 256,
+      "source": "common/main/ar.xml"
+    },
+    "de": {
+      "extracted": "136e7a57338aaca52119fc8b9ac6c0995ed2ae2f45a67fedf02589fb4935e45c",
+      "original": "15dbc0a59d188b243b9bd781ae245267f700ec8cd1b1d93ed760e5dd1b3cc1c6",
+      "records": 256,
+      "source": "common/main/de.xml"
+    },
+    "en": {
+      "extracted": "162f876be8350a92f578b4664830986b69293eb254d60e12cf0adab07e15e304",
+      "original": "67607f4c9cf57157e70564987d8ae92a9ddcd73c00a2f1cd6abf79524a969cbd",
+      "records": 256,
+      "source": "common/main/en.xml"
+    },
+    "es": {
+      "extracted": "4f54b3a59ce6937defeaf4fe5bd5501e28fc45a069b1dd14293a7e192c8d6411",
+      "original": "727d29597d9e0e4f7a1951ebb26aca2f063f89d07190c933ee56451c01334d27",
+      "records": 256,
+      "source": "common/main/es.xml"
+    },
+    "fr": {
+      "extracted": "7a9b37cad242c4e2b45d10e47843987303b5ebe35586986cbaf8adf6a32ab3ff",
+      "original": "ebc67e303a56940609c892ededb3697e3b291466cf9622dd2c389ad48872e98f",
+      "records": 256,
+      "source": "common/main/fr.xml"
+    },
+    "fractions": {
+      "extracted": "9cdf8953f7d891678ff7e028fe5fe3b87263476dbf9109be2aea3e1e76ac0aa0",
+      "original": "7a95f1c506c9ac4b2277df5f2bdd9d61cc67b520c45021a5a961939770221ef6",
+      "records": 256,
+      "source": "Lib/fractions.py"
+    },
+    "functools": {
+      "extracted": "87e51a801f82b5db8b6e17b6bccd33efa6e91d92537c9281abd3c6961f8e7604",
+      "original": "046ec9660146db48862c7b22c78e2ef3818eaed6920e5cbf35f551ef09fec6cd",
+      "records": 256,
+      "source": "Lib/functools.py"
+    },
+    "heapq": {
+      "extracted": "c58fdd558bcaea5cbf7c018ae194956ba4d398ab0a663a32cd53ed2c6954a1f8",
+      "original": "f2d644de141a488db66fc13608a794ef5f2d33162299f6751ea92c3cb0b4c9ea",
+      "records": 256,
+      "source": "Lib/heapq.py"
+    },
+    "hi": {
+      "extracted": "3e611af5f2176fa04c09d7bde3e7e98d80ed14eb96b7d66a0d723a576b2d822e",
+      "original": "5fa900f98f3f4ca70f73af23925783f73c62856d84892be9f364e05f4f10b261",
+      "records": 256,
+      "source": "common/main/hi.xml"
+    },
+    "ja": {
+      "extracted": "49566c7a9643d2d0a694af881d1bc07c3895bea805b4e98b8e9a05004fed61de",
+      "original": "24bc2347a4fc2d1d331f122f5f4c4f05ce435513f4f5280b16a428aad8753fdc",
+      "records": 256,
+      "source": "common/main/ja.xml"
+    },
+    "textwrap": {
+      "extracted": "bcae3089928583d33a613b9195116a36b8c90d98bb47f8d41e440014524b5bd3",
+      "original": "7f05d89c983f5aa8cefcff707a9cc561ed60c51fc8a68e2e3ab61cc6dfa84544",
+      "records": 256,
+      "source": "Lib/textwrap.py"
+    },
+    "zh": {
+      "extracted": "c700d00c14b3eb9a329238fcb0f8098b4f2183cfd1f289ad4ded0d9ef389f22b",
+      "original": "b1ef8bcadcf19fa8914d9ba812a7bcec124c72fecbf4acea02e4c8bd2fe51866",
+      "records": 256,
+      "source": "common/main/zh.xml"
+    }
+  },
+  "version": 1
+}
