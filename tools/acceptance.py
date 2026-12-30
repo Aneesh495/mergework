@@ -72,6 +72,12 @@ def experiment(out, scratch, train, test):
     private = scratch/"key"
     private.write_bytes(key.private_bytes_raw())
     (out/"public.bin").write_bytes(key.public_key().public_bytes_raw())
+    for tag, mix, size in zip(("old", "new", "unigram"), (plan.OLD, plan.NEW, plan.NEW), plan.SIZES):
+        shards = [f"{w}:{scratch/lang}" for w, lang in zip(mix, plan.LANG)]
+        args = [out/(tag+".mw"), out/(tag+".signed"), *shards]
+        parent = ["--base", old] if tag == "new" else []
+        cli("attest", *args, *parent, "--key", private, "--size", size)
+        cli("verify-vocab", *args, *parent, "--public", out/"public.bin")
     old_train = out/"old.train"
     old_test = out/"old.test"
     for name, rows in (("train", train), ("test", test)):

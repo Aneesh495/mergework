@@ -217,7 +217,7 @@ def verify(path):
             resources["reserve"] == 0 and 0 < resources["elapsed_s"] < 900, "resource budget")
     require(report["seed"] == plan.SEED and report["steps"] == plan.STEPS and
             report["old_mix"] == list(plan.OLD) and report["new_mix"] == list(plan.NEW), "protocol")
-    names = set("old.mw new.mw unigram.mw public.bin old.train old.test new.train new.test "
+    names = set("old.mw new.mw unigram.mw old.signed new.signed unigram.signed public.bin old.train old.test new.train new.test "
                 "bundle.json test.json incompatible.json initial.model expanded.model old.model warm.model "
                 "cold.model inspector.png stream.json".split())
     require(report["artifacts"].keys() == names, "unexpected artifact list")
@@ -227,6 +227,11 @@ def verify(path):
     train, test = plan.shards()
     vocabs = {name: Vocab.unpack(files[name+".mw"]) for name in ("old", "new", "unigram")}
     training(report["training"], vocabs, train)
+    from mergework import lineage
+    for tag, mix in zip(vocabs, (plan.OLD, plan.NEW, plan.NEW)):
+        corpus = collect([(weight, train[lang]) for lang, weight in zip(plan.LANG, mix)])
+        parent = vocabs["old"] if tag == "new" else None
+        lineage.audit(vocabs[tag], corpus, files[tag+".signed"], files["public.bin"], parent)
     check_transfer(report["transfer"], vocabs["old"], vocabs["new"])
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
