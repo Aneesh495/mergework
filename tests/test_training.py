@@ -5,7 +5,7 @@ import unittest
 
 from mergework.corpus import collect
 from mergework.encode import Stream, decode, encode, reference, sample
-from mergework.files import Error
+from mergework.files import Error, canonical, parse, digest
 from mergework.train import bpe, slow_bpe
 from mergework.unigram import exhaustive, posterior, unigram
 from mergework.vocab import Vocab
@@ -45,6 +45,17 @@ class Training(unittest.TestCase):
             self.assertEqual(bpe(corpus, 267, state=state, restart=True), bpe(corpus, 267))
             with self.assertRaises(Error):
                 bpe(corpus, 266, state=state, restart=True)
+
+    def test_changed_checkpoint_with_valid_checksum(self):
+        corpus = collect([(1, [b"abababab"])])
+        with tempfile.TemporaryDirectory() as root:
+            state = Path(root) / "checkpoint"
+            bpe(corpus, 264, state=state, stop=261)
+            payload = parse(state.read_bytes())["payload"]
+            payload["vocab"] = Vocab("bpe").append(98, 97).pack().hex()
+            state.write_bytes(canonical(dict(payload=payload, sha=digest(canonical(payload)))))
+            with self.assertRaisesRegex(Error, "disagree"):
+                bpe(corpus, 264, state=state, restart=True)
 
     def test_unigram(self):
         corpus = collect([(2, [b"abab", b"aba", b"aba", b"babab"])])

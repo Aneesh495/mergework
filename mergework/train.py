@@ -39,6 +39,13 @@ def resume(path, config, base):
     return vocab
 
 
+def check_resume(corpus, base, restored):
+    """Checksums detect damage. Replaying the prefix also detects stale training state."""
+    if len(restored.pieces) > len(base.pieces):
+        original = bpe(corpus, len(restored.pieces), base=base)
+        require(restored == original, "checkpoint ranks disagree with training corpus", "resume")
+
+
 def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None, history=None):
     base = base or Vocab("bpe")
     require(base.algorithm == "bpe", "expected BPE base")
@@ -50,6 +57,8 @@ def bpe(corpus, size, *, base=None, state=None, restart=False, stop=None, histor
         from pathlib import Path
         require(not Path(state).exists(), "state already exists, use --resume", "resume")
     vocab = resume(state, config, base) if restart else base
+    if restart:
+        check_resume(corpus, base, vocab)
     if stop is not None:
         bounded(stop, len(vocab.pieces), size)
         require(state, "stop needs a checkpoint")
