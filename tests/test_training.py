@@ -57,6 +57,18 @@ class Training(unittest.TestCase):
             with self.assertRaisesRegex(Error, "disagree"):
                 bpe(corpus, 264, state=state, restart=True)
 
+    def test_unigram_resume(self):
+        corpus = collect([(1, [b"banana", b"bandana"])])
+        with tempfile.TemporaryDirectory() as root:
+            state = Path(root) / "state"
+            history = []
+            unigram(corpus, 270, state=state, stop=3)
+            resumed = unigram(corpus, 270, state=state, restart=True, history=history)
+            self.assertEqual(resumed, unigram(corpus, 270))
+            self.assertEqual(len(history), 6)
+            with self.assertRaises(Error):
+                unigram(corpus, 269, state=state, restart=True)
+
     def test_unigram(self):
         corpus = collect([(2, [b"abab", b"aba", b"aba", b"babab"])])
         vocab = unigram(corpus, 266)

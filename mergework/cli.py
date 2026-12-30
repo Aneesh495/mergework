@@ -38,8 +38,9 @@ def training(args):
         require(not Path(args.output).exists(), "output already exists")
     history = [] if args.history else None
     if args.algorithm == "unigram":
-        require(not any([args.base, args.state, args.stop, args.resume]), "unigram fits from scratch")
-        vocab = unigram(corpus, args.size, history=history)
+        require(not args.base, "unigram fits from scratch")
+        vocab = unigram(corpus, args.size, history=history, state=args.state,
+                        restart=args.resume, stop=args.stop)
     else:
         base = load(args.base) if args.base else None
         vocab = bpe(corpus, args.size, base=base, state=args.state,
@@ -48,7 +49,9 @@ def training(args):
                   corpus=corpus.fingerprint, bytes=corpus.size)
     if history is not None:
         result["history"] = history
-    if args.stop and args.stop < args.size and len(vocab.pieces) == args.stop:
+    paused = args.stop and (args.stop < 6 if args.algorithm == "unigram" else
+                            args.stop < args.size and len(vocab.pieces) == args.stop)
+    if paused:
         return dict(result, status="paused")
     write(args.output, vocab.pack())
     return result
