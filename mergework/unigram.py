@@ -53,7 +53,7 @@ def exhaustive(vocab, raw):
     return log(mass), {i: n / mass for i, n in counts.items()}, best[1]
 
 
-def seed(corpus, limit):
+def seed(corpus, limit, policy="identity"):
     frequencies = Counter()
     for raw, n in corpus.counts.items():
         for i in range(len(raw)):
@@ -62,7 +62,7 @@ def seed(corpus, limit):
     ranked = sorted(frequencies, key=lambda p: (-frequencies[p] * (len(p)-1), p))
     pieces = BYTE_PIECES + tuple(ranked[:limit])
     weights = tuple(0 if not p else frequencies[p] + 1 for p in pieces)
-    return Vocab("unigram", pieces, weights=weights)
+    return Vocab("unigram", pieces, weights=weights, policy=policy)
 
 
 def step(vocab, corpus, keep, oracle=posterior):
@@ -78,10 +78,10 @@ def step(vocab, corpus, keep, oracle=posterior):
     extra = sorted(range(BASE, len(weights)), key=lambda i: (-weights[i], vocab.pieces[i]))
     chosen = list(range(BASE)) + extra[:keep]
     return Vocab("unigram", tuple(vocab.pieces[i] for i in chosen),
-                 weights=tuple(weights[i] for i in chosen)), likelihood
+                 weights=tuple(weights[i] for i in chosen), policy=vocab.policy), likelihood
 
 
-def unigram(corpus, size, *, history=None, oracle=posterior, state=None, restart=False, stop=None):
+def unigram(corpus, size, *, history=None, oracle=posterior, state=None, restart=False, stop=None, policy="identity"):
     bounded(size, BASE, 1024)
     bounded(corpus.size, 1, 131072)
     end = bounded(stop, 1, 6) if stop is not None else 6
@@ -100,7 +100,7 @@ def unigram(corpus, size, *, history=None, oracle=posterior, state=None, restart
     else:
         start = 0
     prefix = []
-    vocab = seed(corpus, 2 * (size-BASE))
+    vocab = seed(corpus, 2 * (size-BASE), policy)
     for iteration in range(1, end + 1):
         keep = (size - BASE) * (2 if iteration <= 2 else 1)
         vocab, ll = step(vocab, corpus, keep, oracle)

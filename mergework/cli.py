@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import cache, interop, receipt
-from .corpus import collect, lines
+from .corpus import collect, lines, normalized
 from .diff import compare
 from .encode import decode, encode, sample
 from .files import MAX_INPUT, canonical, digest, parse, read, require, single_writer, unhex, write
@@ -20,16 +20,23 @@ def load(path):
 
 
 def training(args):
+    base = load(args.base) if args.base else None
+    policy = getattr(args, "policy", None) or (base.policy if base else "identity")
+    require(base is None or base.policy == policy, "base policy differs")
     shards = []
     for spec in args.shards:
         weight, sep, path = spec.partition(":")
         require(sep and weight.isdecimal(), "expected WEIGHT:PATH")
-        shards.append((int(weight), lines(path)))
+        records = lines(path)
+        if policy == "nfc":
+            records = normalized(records, policy)
+        shards.append((int(weight), records))
     corpus = collect(shards)
     if args.action == "plan":
         from .budget import Budget, schedule
-        cal = collect([(1, lines(args.calibration))])
-        vocab, report = schedule(load(args.base), corpus, cal,
+        records = lines(args.calibration)
+        cal = collect([(1, normalized(records, policy) if policy == "nfc" else records)])
+        vocab, report = schedule(base, corpus, cal,
                                  Budget(args.size, args.tokens, args.repairs, args.embedding_bytes))
         write(args.output, vocab.pack())
         return dict(report, vocab=vocab.fingerprint)
@@ -39,10 +46,10 @@ def training(args):
     history = [] if args.history else None
     if args.algorithm == "unigram":
         require(not args.base, "unigram fits from scratch")
-        vocab = unigram(corpus, args.size, history=history, state=args.state,
+        vocab = unigram(corpus, args.size, history=history, state=args.state, policy=policy,
                         restart=args.resume, stop=args.stop)
     else:
-        base = load(args.base) if args.base else None
+        base = base or Vocab("bpe", policy=policy)
         vocab = bpe(corpus, args.size, base=base, state=args.state,
                     restart=args.resume, stop=args.stop, history=history)
     result = dict(vocab=vocab.fingerprint, size=len(vocab.pieces), records=corpus.records,
@@ -148,6 +155,7 @@ def parser():
     p.add_argument("--stop", type=int)
     p.add_argument("--resume", action="store_true")
     p.add_argument("--history", action="store_true")
+    p.add_argument("--policy", choices=("identity", "nfc"))
     p = sub.add_parser("plan")
     p.add_argument("base")
     p.add_argument("output")

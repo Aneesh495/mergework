@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
-from .files import MAX_INPUT, bounded, canonical, read, require
+from .files import Error, MAX_INPUT, bounded, require
 
 MAX_RECORDS = 8192
 MAX_BYTES = 524288
@@ -37,6 +37,16 @@ def collect(shards):
             counts[raw] += weight
     require(size, "empty training corpus")
     return Corpus(counts, h.hexdigest(), total, size)
+
+
+def normalized(records, policy):
+    from .text import normalize
+    for raw in records:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise Error("unicode", "text corpus contains invalid UTF-8") from exc
+        yield normalize(text, policy)[0].encode()
 
 
 def lines(path):
