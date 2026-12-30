@@ -109,6 +109,9 @@ def run(args):
     if action == "serve":
         from .server import serve
         return serve(load(args.old), load(args.new), args.port)
+    if action == "drift":
+        from .drift import measure
+        return measure(load(args.old), load(args.new), lines(args.input))
     if action == "transduce":
         from .transduce import transduce
         return transduce(load(args.old), load(args.new), args.ids, reencode=args.reencode)
@@ -198,11 +201,13 @@ def parser():
     p.add_argument("shards", nargs="+", metavar="WEIGHT:PATH")
     for name in ("size", "tokens", "repairs", "embedding-bytes"):
         p.add_argument("--" + name, type=int, required=True)
-    for action in ("diff", "migrate", "serve", "audit", "transduce"):
+    for action in ("diff", "migrate", "serve", "audit", "transduce", "drift"):
         p = sub.add_parser(action)
         p.add_argument("old")
         p.add_argument("new")
-        if action == "transduce":
+        if action == "drift":
+            p.add_argument("input")
+        elif action == "transduce":
             p.add_argument("ids", nargs="*", type=int)
             p.add_argument("--reencode", action="store_true")
         elif action == "diff":
