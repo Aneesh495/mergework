@@ -3,6 +3,8 @@
 mod batch;
 mod bpe;
 pub use batch::{MAX_BATCH_BYTES, MAX_RECORDS};
+mod migrate;
+pub use migrate::{ChangedPath, Compatibility, Diff, Migration};
 mod stream;
 pub use stream::Stream;
 mod text;

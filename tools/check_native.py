@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from random import Random
 
-from mergework import audit, encode, interop, text
+from mergework import audit, encode, interop, text, diff, transduce
 from mergework.files import require
 from mergework.vocab import Vocab
 from mergework.corpus import collect
@@ -44,6 +44,35 @@ def check_text(file, vocab):
     if vocab.policy == "nfc":
         invoke("text", file, ("\u0344" * 100000).encode(), reject=True)
     return checked
+
+
+def check_migration(root, a, b, cases):
+    src, dest = root/"source", root/"target"
+    src.write_bytes(a.pack())
+    dest.write_bytes(b.pack())
+    compatible = diff.continuity(a, b)
+    profile = json.loads(invoke("compat", src, extra=(dest,)))
+    prefix = next((i for i, pair in enumerate(zip(a.pieces, b.pieces))
+                   if pair[0] != pair[1]), min(len(a.pieces), len(b.pieces)))
+    require(profile == dict(old_size=len(a.pieces), new_size=len(b.pieces), preserved_prefix=prefix,
+                            same_algorithm=a.algorithm == b.algorithm, same_policy=a.policy == b.policy,
+                            append_only=compatible, identical=a == b), "native compatibility")
+    for raw in cases:
+        result = json.loads(invoke("compare", src, raw, extra=(dest,)))
+        expected = diff.compare(a, b, raw)
+        require(result["diff"] == expected, "native boundaries")
+        audit.check_diff(a, b, raw, result["diff"], compatible)
+        path = json.dumps(expected["old"]).encode()
+        flags = (dest,) if compatible else (dest, "--reencode")
+        translated = json.loads(invoke("transduce", src, path, extra=flags))
+        require(translated == result, "native transduction")
+        reference = transduce.transduce(a, b, expected["old"], reencode=True)
+        require(all(result[name] == reference[name] for name in
+                    ("diff", "source_offsets", "target_offsets", "needs_repair")), "path semantics")
+        if not compatible:
+            invoke("transduce", src, path, extra=(dest,), reject=True)
+    invoke("transduce", src, b"[257]", extra=(dest, "--reencode"), reject=True)
+    return len(cases)
 
 
 def verify():
@@ -100,7 +129,17 @@ def verify():
         file = Path(tmp)/"nfc"
         file.write_bytes(nfc.pack())
         text_cases += check_text(file, nfc)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source = Vocab("bpe")
+        migration_cases = 0
+        for a, b in ((source, vocabs[0]), (vocabs[0], source), (vocabs[0], vocabs[1]),
+                     (vocabs[0], nfc), (vocabs[2], vocabs[0]), (vocabs[0], vocabs[0])):
+            migration_cases += check_migration(root, a, b, cases[:20] + cases[-32:])
+        (root/"source").write_bytes(vocabs[2].pack())
+        invoke("transduce", root/"source", b"[97,97]", extra=(root/"target", "--reencode"), reject=True)
     print(json.dumps(dict(native_roundtrips=total, vocabularies=len(vocabs),
+                          migration_cases=migration_cases,
                           text_cases=text_cases, hf_cases=hf_cases)))
 
 

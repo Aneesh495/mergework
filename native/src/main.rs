@@ -38,18 +38,51 @@ fn streamed(tokenizer: &Tokenizer, chunk: usize) -> Result<Vec<Id>, String> {
     Ok(ids)
 }
 
+fn load(path: &std::ffi::OsStr) -> Result<Tokenizer, String> {
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let wire = bounded_read(file, 16 * 1024 * 1024)?;
+    Tokenizer::load(&wire).map_err(|e| format!("{e:?}"))
+}
+
+fn read_ids() -> Result<Vec<Id>, String> {
+    let raw = bounded_read(io::stdin(), MAX_INPUT * 6 + 2)?;
+    serde_json::from_slice(&raw).map_err(|e| e.to_string())
+}
+
 fn main_result() -> Result<Vec<u8>, String> {
     let mut args = env::args_os().skip(1);
-    let usage = "usage: mw-native <info|encode|decode|batch|stream|text> vocabulary.mw [chunk]";
+    let usage = "usage: mw-native <info|encode|decode|batch|stream|text|compat|compare|transduce> vocabulary.mw [option]";
     let cmd = args.next().ok_or(usage)?;
     let path = args.next().ok_or(usage)?;
     let extra = args.next();
-    if args.next().is_some() || (extra.is_some() && cmd != "stream" && cmd != "text") {
+    let flag = args.next();
+    if args.next().is_some() || (flag.is_some() && cmd != "transduce") {
         return Err(usage.into());
     }
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    let wire = bounded_read(file, 16 * 1024 * 1024)?;
-    let tokenizer = Tokenizer::load(&wire).map_err(|e| format!("{e:?}"))?;
+    let tokenizer = load(&path)?;
+    if matches!(cmd.to_str(), Some("compat" | "compare" | "transduce")) {
+        let target = load(&extra.ok_or(usage)?)?;
+        if cmd == "compat" {
+            let result = tokenizer.vocabulary().compatibility(target.vocabulary());
+            return serde_json::to_vec(&result).map_err(|e| e.to_string());
+        }
+        let result = if cmd == "compare" {
+            let raw = bounded_read(io::stdin(), MAX_INPUT)?;
+            tokenizer.compare(&target, &raw)
+        } else {
+            let reencode = match flag {
+                Some(value) if value == "--reencode" => true,
+                None => false,
+                _ => return Err(usage.into()),
+            };
+            tokenizer.transduce(&target, &read_ids()?, reencode)
+        };
+        return serde_json::to_vec(&result.map_err(|e| format!("{e:?}"))?)
+            .map_err(|e| e.to_string());
+    }
+    if extra.is_some() && cmd != "stream" && cmd != "text" {
+        return Err(usage.into());
+    }
     match cmd.to_str() {
         Some("info") => {
             let vocab = tokenizer.vocabulary();
@@ -103,8 +136,7 @@ fn main_result() -> Result<Vec<u8>, String> {
             serde_json::to_vec(&streamed(&tokenizer, chunk)?).map_err(|e| e.to_string())
         }
         Some("decode") => {
-            let raw = bounded_read(io::stdin(), MAX_INPUT * 6 + 2)?;
-            let ids: Vec<Id> = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+            let ids = read_ids()?;
             tokenizer.decode(&ids).map_err(|e| format!("{e:?}"))
         }
         _ => Err(usage.into()),
