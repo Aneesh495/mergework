@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mergework | Vocabulary inspector</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162f33;--quiet:#536764;--teal:#075f55;--orange:#9b411c;--paper:#f7f8f4;--line:#c9d4ce}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--ink);color:white}
+header div,main{max-width:1080px;margin:auto;padding:0 5vw}
+header div{height:68px;display:flex;align-items:center;gap:14px}
+strong{font-size:21px;letter-spacing:-.8px}
+.brand{display:grid;grid-template-columns:12px 12px;gap:3px;transform:skew(-12deg)}
+.brand i{background:#72e0c1;height:10px}.brand i:last-child{grid-column:span 2;background:#ffb278}
+header small{margin-left:auto;color:#cde2dc;font-size:14px}
+main{padding-top:40px;padding-bottom:64px}
+h1{font-size:clamp(27px,4vw,40px);letter-spacing:-1.4px;margin:0 0 20px}
+h2{font-size:19px;margin:0 0 12px;letter-spacing:-.4px}
+label{font-weight:600}
+form{background:white;border:1px solid var(--line);border-radius:12px;padding:20px}
+.tools,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tools{justify-content:space-between}
+select,button,textarea{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:7px;padding:7px 12px}
+button,select{cursor:pointer}
+textarea{display:block;width:100%;margin:12px 0 16px;min-height:100px;resize:vertical;font-size:19px;line-height:1.5}
+button[type=submit]{color:white;background:var(--teal);border:0;font-weight:600;padding:10px 20px}
+button:hover,button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+#status{color:var(--orange);font-weight:600}
+#status.ok{color:var(--teal)}
+section{margin:30px 0;border-bottom:1px solid var(--line);padding-bottom:24px}
+small,.hint{color:var(--quiet);font-size:14px}
+code,pre,.token small{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.strip{display:flex;flex-wrap:wrap;gap:5px}
+.token{background:#e0ede7;border:1px solid #b7d1c5;min-width:42px;padding:6px 10px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.token.changed{background:#ffe5d1;border-color:#ebad7e;color:#753515}
+.token small{display:block;color:inherit}
+.token.selected{outline:2px solid var(--ink)}
+#detail{padding:16px 0 0;min-height:50px}
+.paths{display:grid;grid-template-columns:1fr;gap:6px}
+.paths code{border-left:3px solid #e1844c;padding:6px 12px;background:white}
+details{margin-top:20px}summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;max-height:300px;overflow:auto}
+@media(max-width:550px){header small{font-size:12px}form{padding:14px}main{padding-top:24px}}
+</style>
+</head>
+<body>
+<header><div><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><strong>Mergework</strong><small>Vocabulary inspector</small></div></header>
+<main>
+<h1>Compare token boundaries</h1>
+<form>
+<div class="tools"><label for="input">Input</label><select id="kind" aria-label="Input format"><option value="text">Unicode text</option><option value="hex">Hex bytes</option></select></div>
+<textarea id="input" maxlength="4096" spellcheck="false">rain in Spain</textarea>
+<div class="row"><button type="submit">Compare</button><span id="status" role="status"></span></div>
+</form>
+<div id="result" hidden>
+<section><div class="tools"><h2 id="summary"></h2><span class="hint">Orange marks changed paths</span></div>
+<div id="strips"></div><div id="detail" aria-live="polite">Select a token to inspect its offsets.</div></section>
+<h2>Cache repair</h2><div id="paths" class="paths"></div>
+<details><summary>Encoding trace</summary><pre id="trace"></pre></details>
+</div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const node = (tag,text,cls='') => {
+  const e=document.createElement(tag); e.className=cls; e.textContent=text; return e;
+};
+const bytes = hex => Uint8Array.from(hex.match(/../g)||[], x=>parseInt(x,16));
+function label(hex) {
+  try {
+    const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes(hex));
+    return text.replaceAll(' ','·').replaceAll('\n','↵').replaceAll('\t','⇥').replace(/[\x00-\x1f\x7f]/g,'�');
+  } catch { return '0x'+hex; }
+}
+function draw(data) {
+  const {diff,details,pieces,names,raw}=data;
+  el('result').hidden=false;
+  el('status').className=diff.reusable?'ok':'';
+  el('status').textContent=diff.reusable?'Cache valid':'Re-encode required';
+  el('summary').textContent=diff.old.length+' → '+diff.new.length+' tokens · '+raw.length/2+' identical bytes';
+  el('strips').replaceChildren();
+  el('detail').textContent='Select a token to inspect its offsets.';
+  for (const [side,ids] of [diff.old,diff.new].entries()) {
+    const row=node('div','','strip');
+    const title=node('p',side?'New vocabulary  ':'Old vocabulary  ');
+    title.append(node('code',names[side].slice(0,12)));
+    el('strips').append(title,row);
+    let start=0;
+    for (const [index,id] of ids.entries()) {
+      const hex=pieces[side][index], end=start+hex.length/2, from=start;
+      const changed=diff.paths.some(p=>p.span[0]<end && p.span[1]>from);
+      const b=node('button',label(hex),'token'+(changed?' changed':''));
+      b.type='button'; b.append(node('small',String(id)));
+      b.onclick=()=>{
+        document.querySelectorAll('.selected').forEach(t=>t.classList.remove('selected'));
+        b.classList.add('selected');
+        const t=details?.[side].tokens[index];
+        el('detail').textContent='ID '+id+' · '+hex+' · bytes ['+from+', '+end+')'+
+          (t?' · raw ['+t.raw.join(', ')+') · graphemes ['+t.graphemes.join(', ')+')'+(t.exact?'':' · partial cluster'):'');
+      };
+      row.append(b); start=end;
+    }
+  }
+  el('paths').replaceChildren();
+  for (const p of diff.paths) {
+    el('paths').append(node('code','Bytes ['+p.span.join(', ')+')    ['+p.before.join(', ')+'] → ['+p.after.join(', ')+']'));
+  }
+  if (!diff.paths.length) el('paths').textContent=diff.reusable?'All IDs and boundaries match.':'The vocabulary contract requires a fresh encoding.';
+  el('trace').textContent=details?details.map((d,i)=>(i?'New':'Old')+'\n'+d.trace.map(x=>x.join('  ')).join('\n')).join('\n\n'):'Use text mode for the rank trace.';
+}
+let generation=0;
+async function compare() {
+  const request=++generation;
+  el('result').hidden=true;
+  el('status').textContent='Comparing…';
+  try {
+    const response=await fetch('/inspect',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({kind:el('kind').value,value:el('input').value})});
+    const data=await response.json();
+    if(request!==generation)return;
+    if(!response.ok)throw new Error(data.message);
+    draw(data);
+  } catch(e) {if(request===generation){el('status').className='';el('status').textContent=e.message;}}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();compare();};
+el('kind').onchange=()=>{el('input').value=el('kind').value==='hex'?'ff006162':'rain in Spain';compare();};
+compare();
+</script>
+</body></html>
