@@ -37,6 +37,47 @@ def metrics(vocabs, report, heldout):
                     for t in record["times_ns"]) and record["rss"] > 0, "missing timing samples")
 
 
+def check_transfer(report, old, new):
+    domains = plan.domain_rows()
+    require(report.keys() == domains.keys(), "transfer domain coverage")
+    for name, rows in domains.items():
+        data = report[name]
+        counts = [Counter(), Counter()]
+        repairs = removed = added = 0
+        for raw in rows:
+            a, b = audit.replay(old, raw), audit.replay(new, raw)
+            require(b"".join(old.pieces[i] for i in a) == raw == b"".join(new.pieces[i] for i in b),
+                    "transfer decode")
+            counts[0].update(old.pieces[i] for i in a)
+            counts[1].update(new.pieces[i] for i in b)
+            left, right = set(audit.offsets(old, a)), set(audit.offsets(new, b))
+            removed += len(left-right)
+            added += len(right-left)
+            repairs += a != b
+        require(data["records"] == len(rows) and data["bytes"] == sum(map(len, rows)) and
+                data["repairs"] == data["changed"] == repairs and data["removed"] == removed and
+                data["added"] == added and data["append_only"] is True, "transfer counts")
+        require(data["old"] == old.fingerprint and data["new"] == new.fingerprint, "wrong profiles")
+        for side, count, vocab in zip(("source", "target"), counts, (old, new)):
+            observed = data[side]
+            rare = sum(n == 1 for n in count.values())
+            require(observed["tokens"] == count.total() and observed["unique"] == len(count) and
+                    observed["rare"] == rare and observed["rare_rate"] == rare/count.total() and
+                    observed["bytes_per_token"] == data["bytes"]/count.total() and
+                    observed["fallback"] == sum(n for p,n in count.items() if len(p) == 1) and
+                    observed["longest"] == max(len(audit.replay(vocab, raw)) for raw in rows),
+                    "wrong transfer statistics")
+        require(data["delta"] == counts[1].total()-counts[0].total(), "wrong delta")
+        a, b = counts
+        pieces = sorted(a.keys() | b.keys())
+        p = [a[k]/a.total() for k in pieces]
+        q = [b[k]/b.total() for k in pieces]
+        def entropy(values):
+            return -sum(x*math.log2(x) for x in values if x)
+        js = entropy([(x+y)/2 for x,y in zip(p,q)]) - (entropy(p)+entropy(q))/2
+        require(math.isclose(js, data["piece_divergence"], abs_tol=1e-12), "wrong divergence")
+
+
 def training(report, vocabs, train):
     for name, weights, size in zip(vocabs, (plan.OLD, plan.NEW, plan.NEW), plan.SIZES):
         record = report[name]
@@ -160,7 +201,7 @@ def verify(path):
     root = Path(path)
     report = parse(read(root/"report.json"))
     fields(report, "version source commit platform python runtime seed steps old_mix new_mix "
-           "training fuzz metrics limits experiment browser artifacts restart")
+           "training fuzz metrics limits experiment browser artifacts restart transfer")
     require(report["version"] == 1 and report["source"] == plan.source_hash() and
             re.fullmatch("[0-9a-f]{40}", report["commit"]) and report["python"] == "3.14.2",
             "source mismatch")
@@ -176,6 +217,7 @@ def verify(path):
     train, test = plan.shards()
     vocabs = {name: Vocab.unpack(files[name+".mw"]) for name in ("old", "new", "unigram")}
     training(report["training"], vocabs, train)
+    check_transfer(report["transfer"], vocabs["old"], vocabs["new"])
     metrics(vocabs, report["metrics"], test | plan.SYNTHETIC)
     migration(files, report["experiment"], vocabs["old"], vocabs["new"], train, test)
     require(report["restart"] == dict(path=report["experiment"]["diff"]["new"],

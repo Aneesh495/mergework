@@ -131,6 +131,10 @@ def run(out):
         report["fuzz"] = probes.fuzz(*vocabs.values())
         report["metrics"] = {name: {lang: probes.metrics(v, rows) for lang, rows in
                                       (test | plan.SYNTHETIC).items()} for name, v in vocabs.items()}
+        from mergework.drift import measure
+        domains = plan.domain_rows()
+        report["transfer"] = {name: measure(vocabs["old"], vocabs["new"], rows)
+                              for name, rows in domains.items()}
         report["limits"] = probes.limits(vocabs["new"])
         report["experiment"] = experiment(staging, scratch, train, test)
         restart = cli("encode", staging/"new.mw", "--hex", report["experiment"]["witness"])
