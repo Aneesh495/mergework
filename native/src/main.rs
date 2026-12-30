@@ -51,7 +51,7 @@ fn read_ids() -> Result<Vec<Id>, String> {
 
 fn main_result() -> Result<Vec<u8>, String> {
     let mut args = env::args_os().skip(1);
-    let usage = "usage: mw-native <info|encode|decode|batch|stream|text|compat|compare|transduce> vocabulary.mw [option]";
+    let usage = "usage: mw-native <info|encode|decode|batch|stream|text|inspect|compat|compare|transduce> vocabulary.mw [option]";
     let cmd = args.next().ok_or(usage)?;
     let path = args.next().ok_or(usage)?;
     let extra = args.next();
@@ -98,6 +98,11 @@ fn main_result() -> Result<Vec<u8>, String> {
                 "vocab": fingerprint,
             });
             Ok(info.to_string().into_bytes())
+        }
+        Some("inspect") => {
+            let bytes = bounded_read(io::stdin(), MAX_INPUT)?;
+            let trace = tokenizer.inspect(&bytes).map_err(|e| format!("{e:?}"))?;
+            serde_json::to_vec(&trace).map_err(|e| e.to_string())
         }
         Some("encode") => {
             let raw = bounded_read(io::stdin(), MAX_INPUT)?;

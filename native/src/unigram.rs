@@ -37,7 +37,7 @@ impl Encoder {
         Self { nodes }
     }
 
-    pub fn encode(&self, bytes: &[u8]) -> Vec<Id> {
+    pub fn encode(&self, bytes: &[u8], mut trace: Option<&mut Vec<crate::Step>>) -> Vec<Id> {
         let mut scores = vec![f64::INFINITY; bytes.len() + 1];
         let mut previous = vec![None; bytes.len() + 1];
         scores[0] = 0.0;
@@ -61,6 +61,14 @@ impl Encoder {
         let mut end = bytes.len();
         let mut output = Vec::new();
         while let Some((start, token)) = previous[end] {
+            if let Some(steps) = trace.as_mut() {
+                steps.push(crate::Step::Path {
+                    token,
+                    start,
+                    end,
+                    cost: scores[end],
+                });
+            }
             output.push(token);
             end = start;
         }

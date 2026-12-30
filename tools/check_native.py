@@ -1,6 +1,7 @@
 """Check the independent Rust implementation against real Python vocabulary wires."""
 from pathlib import Path
 import json
+import math
 import subprocess
 import tempfile
 from random import Random
@@ -23,6 +24,25 @@ def invoke(operation, path, data=b"", reject=False, extra=()):
         return result.stderr
     require(result.returncode == 0, result.stderr.decode())
     return result.stdout
+
+
+def inspect_path(file, vocab, raw):
+    value = json.loads(invoke("inspect", file, raw))
+    path = encode.encode(vocab, raw)
+    require(value["ids"] == path and value["offsets"] == audit.offsets(vocab, path), "trace offsets")
+    trace = []
+    encode.encode(vocab, raw, trace=trace)
+    require(len(value["steps"]) == len(trace), "trace length")
+    for step, expected in zip(value["steps"], trace):
+        token, start, end = expected[:3]
+        if vocab.algorithm == "bpe":
+            require(step == dict(kind="merge", rank=token, start=start, end=end,
+                                 parents=list(vocab.merges[token - 260])), "rank trace")
+        else:
+            require(step["kind"] == "path" and step["token"] == token and
+                    step["start"] == start and step["end"] == end and
+                    math.isclose(step["cost"], expected[3], rel_tol=1e-12), "Viterbi trace")
+    return value
 
 
 def check_text(file, vocab):
@@ -93,6 +113,8 @@ def verify():
             require(info == dict(algorithm=vocab.algorithm, policy=vocab.policy,
                                  size=len(vocab.pieces), vocab=vocab.fingerprint), "native ABI")
             text_cases += check_text(file, vocab)
+            for raw in cases[:8] + cases[-8:]:
+                inspect_path(file, vocab, raw)
             hf = interop.runtime(interop.export_bpe(vocab)) if vocab.algorithm == "bpe" else None
             all_paths = []
             for raw in cases:

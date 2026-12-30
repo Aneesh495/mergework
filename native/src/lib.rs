@@ -35,6 +35,30 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Step {
+    Merge {
+        rank: Id,
+        start: usize,
+        end: usize,
+        parents: [Id; 2],
+    },
+    Path {
+        token: Id,
+        start: usize,
+        end: usize,
+        cost: f64,
+    },
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Trace {
+    pub ids: Vec<Id>,
+    pub offsets: Vec<usize>,
+    pub steps: Vec<Step>,
+}
+
 enum Engine {
     Bpe(bpe::Encoder),
     Unigram(unigram::Encoder),
@@ -59,13 +83,31 @@ impl Tokenizer {
         &self.vocab
     }
 
-    pub fn encode(&self, bytes: &[u8]) -> Result<Vec<Id>> {
+    fn run(&self, bytes: &[u8], trace: Option<&mut Vec<Step>>) -> Result<Vec<Id>> {
         if bytes.len() > MAX_INPUT {
             return Err(Error::Budget);
         }
         Ok(match &self.engine {
-            Engine::Bpe(encoder) => encoder.encode(bytes),
-            Engine::Unigram(encoder) => encoder.encode(bytes),
+            Engine::Bpe(encoder) => encoder.encode(bytes, trace),
+            Engine::Unigram(encoder) => encoder.encode(bytes, trace),
+        })
+    }
+
+    pub fn encode(&self, bytes: &[u8]) -> Result<Vec<Id>> {
+        self.run(bytes, None)
+    }
+
+    pub fn inspect(&self, bytes: &[u8]) -> Result<Trace> {
+        let mut steps = Vec::new();
+        let ids = self.run(bytes, Some(&mut steps))?;
+        let offsets = self.offsets(&ids)?;
+        if self.decode(&ids)? != bytes {
+            return Err(Error::Integrity);
+        }
+        Ok(Trace {
+            ids,
+            offsets,
+            steps,
         })
     }
 

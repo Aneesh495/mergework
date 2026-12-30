@@ -36,7 +36,7 @@ impl Encoder {
         }
     }
 
-    pub fn encode(&self, bytes: &[u8]) -> Vec<Id> {
+    pub fn encode(&self, bytes: &[u8], mut trace: Option<&mut Vec<crate::Step>>) -> Vec<Id> {
         let mut nodes: Vec<Node> = bytes
             .iter()
             .enumerate()
@@ -57,6 +57,14 @@ impl Encoder {
             }
             if self.ranks.get(&(nodes[left].id, nodes[right].id)) != Some(&rank) {
                 continue;
+            }
+            if let Some(steps) = trace.as_mut() {
+                steps.push(crate::Step::Merge {
+                    rank,
+                    start: left,
+                    end: nodes[right].next.unwrap_or(bytes.len()),
+                    parents: [nodes[left].id, nodes[right].id],
+                });
             }
             nodes[left].id = rank;
             nodes[left].next = nodes[right].next;
