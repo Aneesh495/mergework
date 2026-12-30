@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
+mod batch;
 mod bpe;
+pub use batch::{MAX_BATCH_BYTES, MAX_RECORDS};
+mod stream;
+pub use stream::Stream;
 mod unigram;
 mod wire;
 pub use wire::{Algorithm, Vocabulary};

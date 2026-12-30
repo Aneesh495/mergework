@@ -16,8 +16,8 @@ from . import plan
 BIN = plan.ROOT / "native/target/release/mw-native"
 
 
-def invoke(operation, path, data=b"", reject=False):
-    result = subprocess.run([BIN, operation, path], input=data, capture_output=True, timeout=20)
+def invoke(operation, path, data=b"", reject=False, extra=()):
+    result = subprocess.run([BIN, operation, path, *extra], input=data, capture_output=True, timeout=20)
     if reject:
         require(result.returncode == 2 and not result.stdout, "unsafe native result")
         return result.stderr
@@ -42,12 +42,27 @@ def verify():
             info = json.loads(invoke("info", file))
             require(info == dict(algorithm=vocab.algorithm, policy=vocab.policy,
                                  size=len(vocab.pieces), vocab=vocab.fingerprint), "native ABI")
+            all_paths = []
             for raw in cases:
                 result = invoke("encode", file, raw)
                 path = json.loads(result)
+                all_paths.append(path)
                 require(path == audit.replay(vocab, raw) == encode.encode(vocab, raw), "native path")
                 require(invoke("decode", file, result) == raw, "native roundtrip")
                 total += 1
+            batch = json.dumps([raw.hex() for raw in cases]).encode()
+            require(json.loads(invoke("batch", file, batch)) == all_paths, "native batch mismatch")
+            for bad in (b'["A0"]', b'["0"]', b'[null]', b'["00",false]', b'{"a":"00"}'):
+                invoke("batch", file, bad, reject=True)
+            if vocab.algorithm == "bpe":
+                for raw in (b"", b"aaaaaaa", b"\xff\xff", bytes(range(256)), cases[-1], b"a"*262144):
+                    for chunk in (1, 17, 4096):
+                        path = json.loads(invoke("stream", file, raw, extra=(str(chunk),)))
+                        require(path == encode.encode(vocab, raw), "native stream mismatch")
+                invoke("stream", file, b"ab", extra=("0",), reject=True)
+                invoke("stream", file, b"x"*262145, reject=True)
+            else:
+                invoke("stream", file, b"ab", reject=True)
             invoke("decode", file, b"[257]", reject=True)
             invoke("decode", file, b"[65535]", reject=True)
             invoke("encode", file, b"x"*262145, reject=True)

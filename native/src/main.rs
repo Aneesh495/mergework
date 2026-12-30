@@ -19,12 +19,32 @@ fn bounded_read(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+fn streamed(tokenizer: &Tokenizer, chunk: usize) -> Result<Vec<Id>, String> {
+    if !(1..=65536).contains(&chunk) {
+        return Err("invalid chunk size".into());
+    }
+    let mut stream = tokenizer.stream().map_err(|e| format!("{e:?}"))?;
+    let mut input = io::stdin().lock();
+    let mut buf = vec![0; chunk];
+    let mut ids = Vec::new();
+    loop {
+        let count = input.read(&mut buf).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        ids.extend(stream.feed(&buf[..count]).map_err(|e| format!("{e:?}"))?);
+    }
+    ids.extend(stream.finish());
+    Ok(ids)
+}
+
 fn main_result() -> Result<Vec<u8>, String> {
     let mut args = env::args_os().skip(1);
-    let usage = "usage: mw-native <info|encode|decode> vocabulary.mw";
+    let usage = "usage: mw-native <info|encode|decode|batch|stream> vocabulary.mw [chunk]";
     let cmd = args.next().ok_or(usage)?;
     let path = args.next().ok_or(usage)?;
-    if args.next().is_some() {
+    let extra = args.next();
+    if args.next().is_some() || (extra.is_some() && cmd != "stream") {
         return Err(usage.into());
     }
     let file = File::open(path).map_err(|e| e.to_string())?;
@@ -50,6 +70,25 @@ fn main_result() -> Result<Vec<u8>, String> {
             let raw = bounded_read(io::stdin(), MAX_INPUT)?;
             let ids = tokenizer.encode(&raw).map_err(|e| format!("{e:?}"))?;
             serde_json::to_vec(&ids).map_err(|e| e.to_string())
+        }
+        Some("batch") => {
+            let raw = bounded_read(io::stdin(), 2 * 1024 * 1024)?;
+            let records: Vec<String> = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+            let result = tokenizer
+                .encode_hex_batch(&records)
+                .map_err(|e| format!("{e:?}"))?;
+            serde_json::to_vec(&result).map_err(|e| e.to_string())
+        }
+        Some("stream") => {
+            let chunk = match extra {
+                Some(value) => value
+                    .to_str()
+                    .ok_or(usage)?
+                    .parse::<usize>()
+                    .map_err(|_| usage)?,
+                None => 4096,
+            };
+            serde_json::to_vec(&streamed(&tokenizer, chunk)?).map_err(|e| e.to_string())
         }
         Some("decode") => {
             let raw = bounded_read(io::stdin(), MAX_INPUT * 6 + 2)?;

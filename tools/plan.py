@@ -59,7 +59,8 @@ def flatten(shards):
 def source_hash():
     paths = [p for d in ("mergework", "tools", "tests", "corpus") for p in (ROOT / d).rglob("*")
              if p.is_file() and p.suffix != ".pyc" and not p.name.startswith(".")]
-    paths.extend((ROOT/"native"/"src").glob("*.rs"))
+    for directory in ("src", "tests"):
+        paths.extend((ROOT/"native"/directory).rglob("*.rs"))
     paths.extend(ROOT / f for f in ("native/Cargo.toml", "native/Cargo.lock", "requirements.lock", "requirements.in", "pyproject.toml", "Makefile", ".python-version",
                  ".github/workflows/release.yml", "LICENSE"))
     return {str(p.relative_to(ROOT)): sha(p.read_bytes()) for p in sorted(paths)}

@@ -25,5 +25,6 @@ jobs:
       - run: make bootstrap
       - run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt
       - run: cargo fmt --manifest-path native/Cargo.toml --check
+      - run: cargo test --manifest-path native/Cargo.toml --locked --release
       - run: cargo build --manifest-path native/Cargo.toml --locked --release
       - run: .venv/bin/python -m tools.check_native
